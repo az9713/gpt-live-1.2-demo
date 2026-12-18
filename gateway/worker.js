@@ -63,7 +63,7 @@ export default {
   },
 };
 
-function approvalPage() {
+export function approvalPage(site = SITE) {
   const nonce = crypto.randomUUID();
   const labels = Object.fromEntries(
     Object.entries(projects).map(([k, p]) => [
@@ -81,22 +81,22 @@ function approvalPage() {
 <title>Personal GPT-Live gateway</title>
 <style nonce="${nonce}">
 :root{color-scheme:dark}body{margin:0;background:#071b24;color:#fcf3df;font:17px/1.5 system-ui}
-main{max-width:29rem;padding:clamp(22px,6vw,50px);margin:auto}small{letter-spacing:.12em;color:#87ded0}
+#prompt{overflow-wrap:anywhere}main{max-width:29rem;padding:clamp(22px,6vw,50px);margin:auto}small{letter-spacing:.12em;color:#87ded0}
 h1{font:normal 2.4rem/1.06 Georgia,serif;margin:.6em 0}p{color:#c7d8df}button{border:1px solid #40887f;padding:.8em 1em;border-radius:12px;background:#13363c;color:#95ebdf;font:inherit;cursor:pointer;margin:5px 0}
 #approve{color:#071b24;background:#ffc679;border-color:transparent}button:disabled{opacity:.5}
 hr{margin:25px 0;border:0;border-top:1px solid #33545d}#status{color:#ffce92}strong{color:#fff}
 </style>
 <main><small>PERSONAL GATEWAY / GPT-LIVE 1.2</small>
 <h1 id="title">Gateway ready</h1>
-<p id="details">Signed in as the owner. Copy this window’s address into the game. If you came from the game and no round appears, close this tab and open the gateway again.</p>
-<section hidden id="round"><p>Audio only. OpenAI processes your voice. No camera or external tools. The clock includes pauses. Setup can cost 15 seconds even if the call fails.</p>
-<p>Approve only a round you just requested from the game at <strong>${SITE}</strong>.</p>
+<p id="details">Signed in as the owner. Copy this window’s address into the app. If you came from the app and no round appears, close this tab and open the gateway again.</p>
+<section hidden id="round"><details hidden id="practice"><summary>Session instructions</summary><p id="prompt"></p></details><p>Audio only. OpenAI processes your voice. No camera or external tools. The clock includes pauses. Setup can cost 15 seconds even if the call fails.</p>
+<p>Approve only a round you just requested from the app at <strong>${site}</strong>.</p>
 <button id="approve">Approve paid round</button> <button id="cancel">Cancel</button></section>
 <p id="status" role="status"></p>
 <hr><p>Finished early? The gateway keeps the slot until the cutoff. You can end the previous call and release its slot now. The daily reservation stays.</p>
 <button id="stop">End previous session</button></main>
 <script nonce="${nonce}">
-const site = ${JSON.stringify(SITE)}, apps = ${JSON.stringify(labels)};
+const site = ${JSON.stringify(site)}, apps = ${JSON.stringify(labels)};
 const el = id => document.getElementById(id);
 const parentTab = window.opener;
 let offer, busy = false;
@@ -110,7 +110,12 @@ window.addEventListener("message", e => {
       !p.coaches[input.coach] || !p.limits[input.level] ||
       ![60,p.limits[input.level]].includes(input.seconds)) return;
   offer = input;
-  el("title").textContent = p.label + " · level " + (offer.level+1);
+  el("title").textContent = p.label;
+  if(input.project==="academy"){
+    if(!offer.brief || typeof offer.brief.prompt !== "string") return;
+    el("practice").hidden = false;
+    el("prompt").textContent = offer.brief.depth + " · " + offer.brief.eagerness + " eagerness · " + offer.brief.prompt;
+  } else el("title").textContent += " · level " + (offer.level+1);
   el("details").textContent = p.coaches[offer.coach] + " · " + offer.seconds +
     " seconds at $0.05/min. Estimated $" + (offer.seconds/1200).toFixed(3) + " from your OpenAI project.";
   el("round").hidden = false;
@@ -129,7 +134,7 @@ async function action(start) {
     const data = await r.json();
     if (start && r.ok) {
       send({type:"answer", sdp:data.sdp, remaining:data.remaining});
-      el("status").textContent = "Return to the game.";
+      el("status").textContent = "Return to the app.";
       window.close();
       return;
     }

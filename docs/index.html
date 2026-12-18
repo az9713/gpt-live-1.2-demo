@@ -24,6 +24,7 @@ img {display:block;width:100%} nav {justify-content:start;margin:24px 0;font-siz
 .play {background:#ffc277;color:#241404;padding:13px 20px;font-weight:650;border-radius:9px;text-decoration:none}
 .play:hover {background:#ffdbaf;color:#241404}
 @media(max-width:690px){article{grid-template-columns:1fr}img{max-height:250px}main{padding:14px 0}}
+.academy {background:linear-gradient(120deg,#1d1c21,#2e211f);border-color:#574239}.academy h2{color:#ffa67e}.academy .play{background:#ffa67e}.academy img{max-height:170px}
 </style>
 </head>
 <body>
@@ -31,12 +32,17 @@ img {display:block;width:100%} nav {justify-content:start;margin:24px 0;font-siz
 <main>
 <h1>The project collection</h1>
 <p>Try a voice experiment in your browser, then explore the code that turns it into a conversation with GPT-Live 1.2.</p>
+<article class="academy"><div><small>02 &nbsp; / &nbsp; GPT-Live 1.2 studio</small><h2>The Human Academy</h2>
+<p>Hear a 14-second oral exam. Change the prompt to turn the examiner into a debate opponent, acting coach or a partner of your own design.</p>
+<nav><a href="./academy/" class="play">Open the studio →</a><a href="https://github.com/az9713/gpt-live-1.2-demo/tree/main/projects/academy">Explore the API</a></nav>
+<p>20 roles · Free recording and request preview · Real events during live calls</p></div>
+<a href="./academy/" aria-label="Open The Human Academy"><img src="./academy/mark.svg" alt="Sound wave"></a></article>
 <article><div><small>01 &nbsp; / &nbsp; The Human Arcade</small><h2>Avadhāna</h2>
 <p>Hold three words in mind while an elephant takes a bicycle to the moon. Then try writing poetry between riddles, or face eight questioners.</p>
 <nav><a class="play" href="./avadhana/">Play Avadhāna →</a><a href="https://github.com/az9713/gpt-live-1.2-demo/blob/main/projects/avadhana/AVADHANA.md">Explore the art</a></nav>
 <p>Five rounds of increasing difficulty. Browser voice needs no API key.</p></div>
 <a href="./avadhana/" aria-label="Play Avadhāna"><img src="./avadhana/elephant.svg" alt="An elephant on a bicycle beneath a golden moon"></a></article>
-<p>For the conversational GPT-Live coach, <a href="https://github.com/az9713/gpt-live-1.2-demo/tree/main/gateway">connect your own Cloudflare Worker</a> or <a href="https://github.com/az9713/gpt-live-1.2-demo/tree/main/projects/avadhana#run-the-gpt-live-coach">run the project locally</a> with your own OpenAI API account. The public demo never asks for a key.</p>
+<p>For the conversational GPT-Live coach, <a href="https://github.com/az9713/gpt-live-1.2-demo/tree/main/gateway">connect your own Cloudflare Worker</a> or <a href="https://github.com/az9713/gpt-live-1.2-demo/tree/main/projects/avadhana#run-the-gpt-live-coach">run Avadhāna locally</a> with your own OpenAI API account. The public demo never asks for a key.</p>
 </main>
 <footer><a href="https://github.com/az9713/gpt-live-1.2-demo/blob/main/projects/avadhana/GPT-LIVE.md">How the voice connection works</a><a href="https://github.com/az9713/gpt-live-1.2-demo/tree/main/projects">All projects</a></footer>
 </body></html>

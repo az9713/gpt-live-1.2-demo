@@ -1,0 +1,172 @@
+<!doctype html>
+<html lang="en" data-runner="cloud">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <meta name="theme-color" content="#111214" />
+    <title>The Human Academy · GPT-Live 1.2</title>
+    <link rel="icon" href="mark.svg" />
+    <link rel="stylesheet" href="style.css" />
+    <script type="module" src="app.js"></script>
+  </head>
+  <body>
+    <header>
+      <div class="brand">
+        <img src="mark.svg" width="38" height="38" alt="" />The Human Academy
+      </div>
+      <div class="links">
+        <button
+          data-action="showTrace"
+          data-icon="code"
+          aria-label="Inspect API"
+          title="Inspect API"
+        >
+          Inspect API</button
+        ><button
+          data-action="journal"
+          data-icon="book"
+          aria-label="Journal"
+          title="Journal"
+        >
+          Journal</button
+        ><a
+          href="https://github.com/az9713/gpt-live-1.2-demo/tree/main/projects/academy"
+          target="_blank"
+          rel="noopener"
+          data-icon="paper"
+          aria-label="API guide"
+          title="API guide"
+          >API guide</a
+        >
+      </div>
+    </header>
+    <div id="layout">
+      <aside id="library">
+        <div class="row">
+          <h2>Personas <span id="count"></span></h2>
+          <button
+            class="small"
+            id="dismiss"
+            data-action="hideLibrary"
+            aria-label="Close library"
+            data-icon="x"
+          ></button>
+        </div>
+        <label id="find" data-icon="search"
+          ><input
+            id="search"
+            type="search"
+            placeholder="Search personas"
+            aria-label="Search personas"
+        /></label>
+        <button data-action="custom" class="new" data-icon="plus">
+          Create your own
+        </button>
+        <nav id="roles" aria-label="Persona library"></nav>
+      </aside>
+      <main>
+        <button id="browse" data-action="browse" data-icon="list">
+          Browse personas
+        </button>
+        <section id="hero">
+          <canvas id="art" aria-hidden="true"></canvas>
+          <div class="intro">
+            <span class="eyebrow"
+              ><i></i> GPT-Live 1.2 <span class="slash">/</span>
+              <span id="tag">Science</span></span
+            >
+            <h1 id="name">Oral examiner</h1>
+            <p id="desc"></p>
+            <button id="sample" data-action="sample" data-icon="play">
+              Hear an oral exam <small id="length"></small>
+            </button>
+          </div>
+        </section>
+        <section class="panel" id="config">
+          <div class="row">
+            <h2>Session prompt</h2>
+            <div class="buttons">
+              <button
+                data-action="reset"
+                title="Reset prompt"
+                aria-label="Reset prompt"
+                data-icon="undo"
+              >
+                Reset</button
+              ><button data-action="save" data-icon="bookmark">
+                Save preset
+              </button>
+            </div>
+          </div>
+          <textarea
+            id="prompt"
+            maxlength="1800"
+            rows="5"
+            placeholder="Who should GPT-Live be? Describe a task, an opening question and how to challenge you."
+            aria-label="Session prompt"
+          ></textarea>
+          <div id="customTools" hidden>
+            <button data-action="interview" data-icon="spark">
+              Have GPT-Live interview me about my goals
+            </button>
+          </div>
+          <div class="grid">
+            <label>Level<select id="depth"></select></label>
+            <label>Approach<select id="approach"></select></label>
+            <label
+              >Reply timing<select id="timing">
+                <option value="low">Patient</option>
+                <option value="medium" selected>Balanced</option>
+                <option value="high">Eager</option>
+              </select></label
+            >
+            <label>Duration<select id="duration"></select></label>
+          </div>
+          <div class="row bottom">
+            <div>
+              <b id="estimate"></b>
+              <p class="sub">Estimated at $0.05/min · audio only</p>
+            </div>
+            <button class="primary" data-action="start" data-icon="mic">
+              Start live session
+            </button>
+          </div>
+        </section>
+        <section id="studio" class="panel" hidden></section>
+        <details id="inspector">
+          <summary>
+            <span data-icon="code">API inspector</span
+            ><small id="indicator">Request preview</small>
+          </summary>
+          <div class="inside">
+            <div class="row">
+              <span class="mono">POST /v1/live/sessions</span
+              ><button data-action="copy" data-icon="copy">Copy JSON</button>
+            </div>
+            <p class="sub">
+              Session settings only. Authentication stays on your server. WebRTC
+              connection details are omitted.
+            </p>
+            <pre id="request"></pre>
+            <h3>Event stream</h3>
+            <p class="sub" id="hint"></p>
+            <ol id="events"></ol>
+          </div>
+        </details>
+        <p id="foot">
+          AI voices ·
+          <button data-action="privacy">Privacy &amp; billing</button> ·
+          <button data-action="setup">Connection settings</button>
+        </p>
+      </main>
+    </div>
+    <dialog id="dialog" aria-labelledby="title">
+      <div class="row">
+        <h2 id="title"></h2>
+        <button data-action="dismiss" data-icon="x" aria-label="Close"></button>
+      </div>
+      <div id="body"></div>
+    </dialog>
+    <div id="notice" role="status"></div>
+  </body>
+</html>

@@ -1,3 +1,9 @@
+import {
+  checkBrief,
+  academySession,
+  lengths,
+  approaches,
+} from "../docs/academy/session.mjs";
 // Add projects here. Only this registry controls model instructions and limits.
 const styles = [
   "Encouraging friend. Warm and precise. Celebrate a specific detail.",
@@ -11,6 +17,7 @@ const styles = [
 ];
 
 export const projects = {
+  academy: { label: "The Human Academy", limits: lengths, styles: approaches },
   avadhana: {
     label: "Avadhāna",
     limits: [90, 140, 220, 240, 420],
@@ -51,10 +58,21 @@ export function validateOffer(input) {
     !media.some((line) => line.startsWith("m=application "))
   )
     return null;
-  return { project, level, coach, seconds, sdp };
+  const validated = { project, level, coach, seconds, sdp };
+  if (project === "academy") {
+    const brief = checkBrief(input.brief);
+    if (!brief || seconds !== p.limits[level]) return null;
+    validated.brief = brief;
+  }
+  return validated;
 }
 
-export function sessionBody({ project, coach, sdp }) {
+export function sessionBody({ project, coach, sdp, brief }) {
+  if (project === "academy")
+    return {
+      session: academySession({ coach, brief }),
+      transport: { type: "webrtc", sdp },
+    };
   const p = projects[project];
   return {
     session: {

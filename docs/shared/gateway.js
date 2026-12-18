@@ -32,7 +32,8 @@ export class GatewayLive {
   constructor(notify, options) {
     this.notify = notify;
     this.options = options;
-    this.origin = gatewayOrigin(options.origin);
+    this.local = options.local && location.origin === "http://127.0.0.1:8802";
+    this.origin = this.local ? location.origin : gatewayOrigin(options.origin);
     this.receive = (e) => this.message(e);
   }
 
@@ -91,6 +92,7 @@ export class GatewayLive {
         coach,
         seconds: this.options.seconds,
         sdp: pc.localDescription.sdp,
+        ...(this.options.brief ? { brief: this.options.brief } : {}),
       };
       window.addEventListener("message", this.receive);
       this.timeout = setTimeout(
@@ -110,7 +112,7 @@ export class GatewayLive {
   open() {
     if (this.closed || !this.offer || this.popup) return;
     this.popup = window.open(
-      this.origin + "/",
+      this.origin + (this.local ? "/approve" : "/"),
       "_blank",
       "popup,width=500,height=720",
     );
@@ -198,6 +200,12 @@ export class GatewayLive {
     } catch {
       return;
     }
+    if (typeof e?.type !== "string") return;
+    this.options.trace?.(
+      e.type,
+      "in",
+      e.type === "session.usage.updated" ? e.usage?.seconds : undefined,
+    );
     if (e.type === "session.closed") return this.finish(e.usage?.seconds);
     if (this.closed) return;
     if (e.type === "error")
@@ -213,6 +221,20 @@ export class GatewayLive {
       this.notify({ kind: "heard", text: e.delta });
     if (e.type === "session.output_transcript.delta")
       this.notify({ kind: "caption", text: e.delta });
+  }
+  instruct(content) {
+    if (!this.ready || this.closed || this.dc.readyState !== "open")
+      return false;
+    this.dc.send(
+      JSON.stringify({
+        type: "session.instructions.append",
+        event_id: crypto.randomUUID(),
+        delegation_id: null,
+        content,
+      }),
+    );
+    this.options.trace?.("session.instructions.append", "out");
+    return true;
   }
   send(text, kind = "card") {
     if (!this.ready || this.closed || this.dc.readyState !== "open") return;
@@ -250,6 +272,7 @@ export class GatewayLive {
     if (this.dc?.readyState === "open") {
       this.finalTimer = setTimeout(() => this.finish(), 10000);
       try {
+        this.options.trace?.("session.close", "out");
         this.dc.send(
           JSON.stringify({
             type: "session.close",

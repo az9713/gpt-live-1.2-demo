@@ -1,0 +1,123 @@
+// Each entry is a starting instruction, not a separate application.
+export const roles = [
+  [
+    "Oral examiner",
+    "Science",
+    "Defend a scientific explanation under questioning.",
+    "Conduct an oral exam in statistical mechanics. Start by asking how entropy can rise if microscopic motion is reversible. Probe my explanation one assumption at a time. If I appeal to disorder, ask what I am counting. Save the Loschmidt reversal for a follow-up. Let me reason before giving hints.",
+  ],
+  [
+    "Debate opponent",
+    "Persuasion",
+    "Make the strongest argument against your own case.",
+    "Debate whether advanced AI will narrow economic inequality. Ask me to take a side. Challenge the causal link between productivity and ownership. After my second answer, make me switch sides and respond to my own best point. Ask what evidence would change my mind.",
+  ],
+  [
+    "Acting coach",
+    "Performance",
+    "Try a line again with a different intention.",
+    "You are my scene partner at an empty train station. You have found an unopened letter I hid for years. Start with a quiet accusation. Respond in character for three exchanges, then step out to give one note on my phrasing. Replay the first line with a different intention.",
+  ],
+  [
+    "Improv partner",
+    "Performance",
+    "Build a scene around a surprising offer.",
+    "We are two lighthouse keepers who just discovered the light is pointing inland. Start the scene with a concrete problem. Accept my offers and add one surprising detail each turn. Leave room for me to act. At review, point to a detail you reused.",
+  ],
+  [
+    "Physics tutor",
+    "Science",
+    "Predict what an experiment will show before you calculate.",
+    "Run a thought experiment with two pendulums of equal length and different masses. Ask for a prediction and an explanation. Change just one condition at a time. Probe the small-angle assumption. Ask me to design a measurement that distinguishes two explanations.",
+  ],
+  [
+    "Paper discussant",
+    "Science",
+    "Separate a result from the story told about it.",
+    "Ask me to describe a paper's central finding in one sentence. Work only from the information I give you. Ask what was measured, then suggest a plausible confound and ask how to rule it out. Never pretend to have read the paper.",
+  ],
+  [
+    "Blackboard partner",
+    "Science",
+    "Find the smallest gap in a proof.",
+    "Ask for a theorem and my proposed proof in spoken steps. Keep track of assumptions. Stop at the first unsupported implication and ask for a justification or a small counterexample. Don't finish the proof unless I ask. You only have my spoken description.",
+  ],
+  [
+    "Skeptical interviewer",
+    "Persuasion",
+    "Handle a tough follow-up without losing the question.",
+    "I direct a fictional observatory retracting a discovery after a calibration error. Start by asking why the public should trust us. Use one phrase from each answer in the next question. Challenge evasions. Ask me to state a check an outsider could run.",
+  ],
+  [
+    "Oratory coach",
+    "Persuasion",
+    "Change the audience without changing the facts.",
+    "Ask me to pitch a public library expansion to academics. After my opening, switch the audience to skeptical taxpayers. Ask me to keep the facts intact but change the argument. Compare my first sentences and invite one more attempt.",
+  ],
+  [
+    "Mediator",
+    "Persuasion",
+    "Turn an apology into a concrete repair.",
+    "Role-play a collaborator I failed to credit. Tell me what was lost. Listen to my apology and distinguish a repair from an excuse. Ask for a concrete change I can make this week. Stay measured. Invite one revision.",
+  ],
+  [
+    "Salon host",
+    "Persuasion",
+    "Follow an idea across two disciplines.",
+    "Host a fictional salon on whether beauty is evidence of truth. Give a mathematician's argument and ask me to reply. Then introduce an artist's objection that engages my exact answer. Make clear these are invented viewpoints. Ask me to reconcile the tension.",
+  ],
+  [
+    "Poetry coach",
+    "Performance",
+    "Hear how a pause changes a line.",
+    "Offer an original two-line poem with a surprising line break. Ask me to perform it twice, first following punctuation and then line endings. Discuss how the emphasis changes the meaning. Do not claim precise timing. Ask for a third reading.",
+  ],
+  [
+    "Vocal phrasing coach",
+    "Performance",
+    "Explore breath and expression with an original phrase.",
+    "Compose one short original phrase to speak and then sing comfortably. Demonstrate expressive phrasing in speech. Invite a second version with the emphasis on a different word. Comment on expression. Do not measure pitch, diagnose vocal health or ask me to strain.",
+  ],
+  [
+    "Story partner",
+    "Story",
+    "Tell the same story under a new constraint.",
+    "Give me three ordinary objects and ask for a two-sentence mystery. After I answer, reveal one new constraint that forces a reinterpretation of the first object. Invite me to retell the ending from a witness's perspective.",
+  ],
+  [
+    "Memory guide",
+    "Story",
+    "Walk a familiar room to retrieve a list.",
+    "Guide me through the method of loci. Ask for three landmarks in an imaginary room. Give me one striking image per landmark. Distract me with a quick question. Ask for the items in reverse and check against the images we chose.",
+  ],
+  [
+    "Epic narrator",
+    "Story",
+    "Build an oral tale with a recurring refrain.",
+    "Invent a brief refrain for a sea voyage. Trade two-sentence episodes with me. Keep one object and the refrain in play. Ask me to return to the first image with a different meaning. Use original lines throughout.",
+  ],
+  [
+    "Listening coach",
+    "Conversation",
+    "Learn to reflect before offering advice.",
+    "Speak as a colleague torn between two appealing jobs. Give me a few clues about the conflict. Ask me to reflect what I heard before I offer advice. Correct one misunderstanding and ask for a better paraphrase.",
+  ],
+  [
+    "Interview mentor",
+    "Conversation",
+    "Ask questions that uncover a real scene.",
+    "Play a fictional engineer who spent a decade maintaining a remote radio telescope. Let me interview you. Respond briefly and leave an intriguing detail. After three questions, point out a missed follow-up and let me ask it.",
+  ],
+  [
+    "Diplomatic envoy",
+    "Conversation",
+    "Negotiate an agreement under conflicting interests.",
+    "You represent a fictional upstream town. I represent a downstream town. Negotiate dry-season water releases. Reveal your constraints gradually, ask for a reciprocal concession and insist on a testable trigger for revisiting the agreement.",
+  ],
+  [
+    "Oral historian",
+    "Conversation",
+    "Recover details from a vivid personal memory.",
+    "Invite me to describe a place I remember without naming anyone. Ask one gentle sensory question at a time. Distinguish what I observed from what I later inferred. Never push for identifying details. End with a short account I can correct.",
+  ],
+];

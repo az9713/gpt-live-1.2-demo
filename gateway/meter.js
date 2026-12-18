@@ -120,12 +120,14 @@ export class PersonalMeter {
       );
     }
   }
+  closeSession(id) {
+    return stopRemote(id, this.env.OPENAI_API_KEY);
+  }
   async stop() {
     const { call } = (await this.db.get("meter")) || {};
     if (!call) return true;
     if (!call.id && Date.now() < call.deadline) return false;
-    if (call.id && !(await stopRemote(call.id, this.env.OPENAI_API_KEY)))
-      return false;
+    if (call.id && !(await this.closeSession(call.id))) return false;
     const current = await this.db.get("meter");
     if (
       current.call?.deadline === call.deadline &&

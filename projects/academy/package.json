@@ -1,0 +1,11 @@
+{
+  "name": "human-academy-local",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "start": "node serve.mjs"
+  },
+  "dependencies": {
+    "ws": "8.23.4"
+  }
+}

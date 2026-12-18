@@ -2,6 +2,16 @@
 
 A collection of small experiments in what changes when an AI can listen and speak at the same time. Each project includes a playable browser edition, its own code and a guide to how it uses the model.
 
+## 02 · The Human Academy — one API, twenty roles
+
+**[Open the GPT-Live studio](https://az9713.github.io/gpt-live-1.2-demo/academy/)** · [API walkthrough](projects/academy/README.md) · [Setup and upgrade](gateway/README.md#use-the-human-academy)
+
+[![The Human Academy studio with a statistical mechanics oral exam, session controls and API inspector](projects/academy/preview.png)](https://az9713.github.io/gpt-live-1.2-demo/academy/)
+
+Tap **Hear an oral exam** for a 14-second recording of two AI voices. Notice how the examiner picks up the word “ways”. Then edit the prompt, change reply timing and open **Inspect API** to see the JSON change. No account or API charge for these steps.
+
+For a two-way conversation, connect your [personal Worker](gateway/README.md) or [local server](projects/academy/README.md#run-locally). Choose a one-minute trial, interrupt the model and watch the actual WebRTC data-channel events. Existing Avadhāna Workers need the [Academy update](gateway/README.md#use-the-human-academy).
+
 ## 01 · Avadhāna — Can I distract you?
 
 **[Play Avadhāna on GitHub Pages](https://az9713.github.io/gpt-live-1.2-demo/avadhana/)** · [The art behind the game](projects/avadhana/AVADHANA.md) · [How the GPT-Live API works](projects/avadhana/GPT-LIVE.md)
@@ -31,6 +41,7 @@ Free play and browser voice make zero OpenAI calls. For the real coach, select *
 
 | Project | Browser edition | Services and guides |
 | --- | --- | --- |
+| 02 · The Human Academy | [Studio](https://az9713.github.io/gpt-live-1.2-demo/academy/) · [Source](docs/academy/) | [Setup and API walkthrough](projects/academy/) · [Personal gateway](gateway/) |
 | 01 · Avadhāna | [Play](https://az9713.github.io/gpt-live-1.2-demo/avadhana/) · [Source](docs/avadhana/) | [Personal gateway](gateway/) · [Local setup, privacy, tests and phone access](projects/avadhana/) |
 
 [Browse the collection](https://az9713.github.io/gpt-live-1.2-demo/) · [Add another project](projects/README.md)

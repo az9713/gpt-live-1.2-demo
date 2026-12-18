@@ -27,3 +27,5 @@ node_modules/
 *.pfx
 *.jwk
 *.local
+!projects/academy/preview.png
+*.local.tmp

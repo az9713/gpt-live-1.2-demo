@@ -1,0 +1,20 @@
+{
+  "seconds": 14,
+  "lines": [
+    {
+      "speaker": "Examiner",
+      "start": 0.0,
+      "text": "How can entropy rise if microscopic motion is reversible?"
+    },
+    {
+      "speaker": "Student",
+      "start": 4.45,
+      "text": "I would say the molecules get more disordered. There are just more ways to be disordered."
+    },
+    {
+      "speaker": "Examiner",
+      "start": 9.43,
+      "text": "What exactly are you counting as \"ways\" when you say more disordered?"
+    }
+  ]
+}

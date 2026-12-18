@@ -42,7 +42,17 @@ If the button is unavailable, fork the repository, then use **Workers & Pages �
 | `OPENAI_API_KEY` | Your dedicated OpenAI API credential, without quotes or a Bearer prefix |
 
 3. Save and deploy the settings. Clear your clipboard after pasting. See [Cloudflare Worker secrets](https://developers.cloudflare.com/workers/configuration/secrets/).
-4. Open the Worker address directly and sign in. **Gateway ready** confirms your identity and that a secret is configured. This does not make a paid request or validate your OpenAI balance. Only the game can supply the audio offer for a new round. Bookmark this URL for the emergency stop.
+4. Open the Worker address directly and sign in. **Gateway ready** confirms your identity and that a secret is configured. This does not make a paid request or validate your OpenAI balance. Open a supported app to supply an audio offer for a new session. Bookmark this URL for the emergency stop.
+
+## Use The Human Academy
+
+Already have a Worker for Avadhāna? The first release knows only project `avadhana`. If the approval window just says **Gateway ready**, confirm you have the new version.
+
+1. Update the repository connected to your Worker. For a fork, review the upstream changes and use **Sync fork**. If your deployment created an independent copy, bring in the new [gateway files](./) and [Academy session module](../docs/academy/session.mjs) at their original paths. The Worker imports that module at build time. Keep your Worker name, existing `METER` binding and migration history. Never copy secrets into the repository.
+2. Deploy the updated branch in **Workers & Pages**. Confirm the latest deployment succeeded and check Access and both runtime secrets. You can keep the same Worker URL. The two applications share one active slot and daily allowance.
+3. Open [The Human Academy](https://az9713.github.io/gpt-live-1.2-demo/academy/) in the same browser. Play the sample or preview the request for free. For a live test choose **1 min**, select **Start live session**, enter your own Worker address and prepare the microphone.
+4. Choose **Open approval window**. Check that it says **The Human Academy**. Expand **Session instructions** and verify the brief, level, approach, timing and cost. If anything is unexpected, cancel. Your prompt is sent to your Worker on approval and then to OpenAI. Keep credentials and sensitive details out of it.
+5. Approve and return to the studio. Open **Inspect API**, interrupt the coach and ask for a hint. End the call and review the usage report. The [Academy walkthrough](../projects/academy/README.md) explains what each event tells you.
 
 ## 4. Play your first round
 
@@ -87,7 +97,7 @@ The gateway admits one call at a time across projects. Each approval reserves th
 
 ## Privacy, maintenance and removal
 
-- The Pages game and Worker exchange WebRTC connection descriptions using exact window and origin checks. An offer can contain network information. The Worker uses its own authenticated origin for the paid request. No Access cookie or API credential is sent to Pages. Origin checks cover the whole `az9713.github.io` origin, so check the game path before approving. Never accept a surprise approval.
+- The Pages app and Worker exchange WebRTC connection descriptions using exact window and origin checks. An offer can contain network information. The Worker uses its own authenticated origin for the paid request. No Access cookie or API credential is sent to Pages. Origin checks cover the whole `az9713.github.io` origin, so check the game path before approving. Never accept a surprise approval.
 - Microphone and coach audio flow between your browser and OpenAI. The game sees captions and sends game instructions and review checks. The Worker may receive recent audio and transcripts when it briefly attaches to close a call. It discards them. The meter stores the UTC day, reserved time, active session ID and deadline. Application recording and Worker observability are disabled. Cloudflare Access and OpenAI have their own service logs and [OpenAI data controls](https://developers.openai.com/api/docs/guides/your-data).
 - A Worker secret is accessible to its deployed code. Protect your Cloudflare and source accounts. Review updates before merging into a branch connected to automatic deployment. Readers deploy their own copy. New project support requires updating that copy.
 - Remove the saved address through **Voice & privacy → Forget gateway address**. This only clears the browser preference. To retire the gateway, stop any call, revoke the dedicated OpenAI key, remove the Worker and clean up its Access application and connected build configuration.
