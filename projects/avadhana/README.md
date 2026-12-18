@@ -8,7 +8,7 @@ Open the game in Safari, Chrome or another modern browser. Tap **See an example*
 
 For browser voice, tap **Start read-aloud**. Use **Read again** to repeat the cue. For a spoken reply, tap **Dictate answer** if available, allow the microphone and speak one answer. Check the text before moving on. You can also use the microphone on your keyboard. Browser speech availability depends on language, installed voices and browser support. The browser or keyboard provider may process speech remotely. Use text only for a private rehearsal.
 
-For the real-time conversational coach, follow the local instructions below. The hosted page uses [Web Speech](https://developer.mozilla.org/en-US/docs/Web/API/Web_Speech_API). It never prompts for credentials or spends an OpenAI account's balance.
+Free browser voice uses [Web Speech](https://developer.mozilla.org/en-US/docs/Web/API/Web_Speech_API). For the real **GPT-Live 1.2 coach** on GitHub Pages, [set up your personal Cloudflare Worker](../../gateway/README.md) and approve each round in its own window. Enter only the Worker URL in the game. Your OpenAI API project pays for approved calls. If you prefer to keep the credential on your own computer, use the Python option below.
 
 ## Run the GPT-Live coach
 
@@ -63,7 +63,7 @@ The audio rate used for estimates is $0.05/minute. This installation has a defau
 
 For the **public browser edition**, open the [Pages link](https://az9713.github.io/gpt-live-1.2-demo/avadhana/) directly. No private network or desktop is needed.
 
-For **your own GPT-Live coach**, the phone needs an HTTPS route to your computer. The included optional configuration uses [Tailscale Serve with identity headers](https://tailscale.com/docs/features/tailscale-serve#identity-headers). Use personal, untagged devices on your own Tailscale account.
+For the **gateway coach**, follow the [phone instructions](../../gateway/README.md#4-play-your-first-round) in Safari. For the **local Python coach**, the phone needs an HTTPS route to your computer. The included optional configuration uses [Tailscale Serve with identity headers](https://tailscale.com/docs/features/tailscale-serve#identity-headers). Use personal, untagged devices on your own Tailscale account.
 
 1. Connect the computer and phone to Tailscale. Check `tailscale serve status` and ensure port 9543 is unused. Stop this project's server if it is already running.
 2. From this project directory run `python phone.py` using your virtual environment. It writes an ignored .phone.json containing a hostname and hash of the provider login. Keep the printed private HTTPS address.
@@ -77,7 +77,7 @@ Use only this authenticated proxy configuration for phone access. Do not expose 
 
 | Symptom | Try this |
 | --- | --- |
-| I see “Play with voice” instead of GPT-Live | You are on the static site. Start the Python server and open its URL. |
+| I see “Play with voice” instead of GPT-Live | Choose the separate GPT-Live 1.2 coach button on GitHub Pages, or start the Python server and open its URL. |
 | I hear nothing in the browser edition | Check output volume, installed English voices and site audio permission. Tap Read again or switch to text. |
 | No dictation button | Use keyboard dictation or type. Recognition support varies and the button appears only on answer cards. |
 | The server cannot find a key | Check the exact file name, including a possible hidden .txt extension. Refresh after saving. |

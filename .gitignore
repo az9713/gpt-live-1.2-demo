@@ -21,3 +21,9 @@ Thumbs.db
 .vscode/
 .idea/
 node_modules/
+.wrangler/
+.dev.vars*
+.vars*
+*.pfx
+*.jwk
+*.local

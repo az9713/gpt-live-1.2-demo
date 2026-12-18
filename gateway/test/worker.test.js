@@ -1,0 +1,179 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import worker, { PersonalMeter } from "../worker.js";
+import { validateOffer } from "../projects.js";
+
+const owner = "owner@example.org",
+  key = "fake-private-canary";
+const origin = "https://personal.test.workers.dev";
+const ctx = { access: { getIdentity: async () => ({ email: owner }) } };
+const sdp =
+  "v=0\r\nm=audio 9 UDP/TLS/RTP/SAVPF 111\r\nm=application 9 UDP/DTLS/SCTP webrtc-datachannel\r\n";
+const input = { project: "avadhana", level: 0, coach: 0, seconds: 90, sdp };
+function post(data, headers = {}, path = "/start") {
+  const body = JSON.stringify(data);
+  return new Request(origin + path, {
+    method: "POST",
+    body,
+    headers: {
+      Origin: origin,
+      "Content-Length": String(Buffer.byteLength(body)),
+      "Content-Type": "application/json",
+      "X-Live-Approval": "1",
+      ...headers,
+    },
+  });
+}
+function setup() {
+  const storage = {
+    get: async () => structuredClone(storage.value),
+    put: async (k, v) => {
+      storage.value = structuredClone(v);
+    },
+    setAlarm: async (t) => {
+      storage.alarm = t;
+    },
+  };
+  const env = {
+    OWNER_EMAIL: owner,
+    OPENAI_API_KEY: key,
+    METER: {
+      idFromName: (n) => n,
+      get: () => ({ fetch: (...args) => meter.fetch(new Request(...args)) }),
+    },
+  };
+  const meter = new PersonalMeter({ storage }, env);
+  return {
+    env,
+    storage,
+    meter,
+    send: (data = input) => worker.fetch(post(data), env, ctx),
+  };
+}
+const answer = () =>
+  Response.json(
+    { session: { id: "session-123" }, transport: { sdp }, extra: key },
+    { status: 201 },
+  );
+
+test("Access identity, owner, key and same-origin approval are mandatory", async () => {
+  const { env } = setup();
+  const req = new Request(origin, {
+    headers: { "Cf-Access-Authenticated-User-Email": owner },
+  });
+  assert.equal((await worker.fetch(req, env, {})).status, 403);
+  assert.equal(
+    (await worker.fetch(req, { ...env, OWNER_EMAIL: "different" }, ctx)).status,
+    403,
+  );
+  assert.equal(
+    (await worker.fetch(req, { ...env, OPENAI_API_KEY: "" }, ctx)).status,
+    503,
+  );
+  const html = await worker.fetch(req, env, ctx);
+  assert.equal(html.status, 200);
+  assert.match(
+    html.headers.get("Content-Security-Policy"),
+    /frame-ancestors 'none'/,
+  );
+  assert.ok(!(await html.text()).includes(key));
+  for (const headers of [
+    { Origin: "https://az9713.github.io" },
+    { "X-Live-Approval": "" },
+    { "Content-Type": "text/plain" },
+  ]) {
+    const r = await worker.fetch(post(input, headers), env, ctx);
+    assert.equal(r.status, 403);
+    assert.equal(r.headers.get("Access-Control-Allow-Origin"), null);
+  }
+  assert.equal(
+    (await worker.fetch(post(input, { "Content-Length": "99999" }), env, ctx))
+      .status,
+    413,
+  );
+});
+test("all projects, durations, styles and media are constrained", async () => {
+  for (const [level, seconds] of [90, 140, 220, 240, 420].entries())
+    for (let coach = 0; coach < 8; coach++)
+      assert.ok(validateOffer({ ...input, level, seconds, coach }));
+  for (const change of [
+    { level: 5 },
+    { coach: "1" },
+    { coach: -1 },
+    { seconds: 89 },
+    { seconds: 600 },
+    { project: "__proto__" },
+    { sdp: sdp + "m=video 9 RTP\r\n" },
+    { sdp: "v=0" },
+  ])
+    assert.equal((await setup().send({ ...input, ...change })).status, 400);
+});
+test("reserve before I/O, strip injected fields, one call at a time, alarm closes via sideband", async (t) => {
+  const { send, storage, meter } = setup();
+  let release, upstream, command;
+  const pending = new Promise((resolve) => (release = resolve));
+  t.mock.method(globalThis, "fetch", async (url, opts) => {
+    assert.equal(opts.headers.Authorization, "Bearer " + key);
+    if (url.endsWith("/session-123/attach")) {
+      const ws = new EventTarget();
+      ws.close = ws.accept = () => {};
+      ws.send = (data) => {
+        command = JSON.parse(data).type;
+        ws.dispatchEvent(
+          new MessageEvent("message", { data: '{"type":"session.closed"}' }),
+        );
+      };
+      return { webSocket: ws, status: 101 };
+    }
+    upstream = JSON.parse(opts.body);
+    await pending;
+    return answer();
+  });
+  const req = send({
+    ...input,
+    model: "other",
+    instructions: "override",
+    tools: [{}],
+  });
+  await new Promise((r) => setImmediate(r));
+  assert.equal(storage.value.used, 120);
+  assert.equal((await send()).status, 409);
+  release();
+  const r = await req;
+  assert.equal(r.status, 200);
+  assert.equal(upstream.session.model, "gpt-live-1.2");
+  assert.equal(upstream.session.store, false);
+  assert.equal(upstream.session.tools, undefined);
+  assert.ok(!JSON.stringify(upstream).includes("override"));
+  const body = await r.json();
+  assert.deepEqual(Object.keys(body).sort(), ["remaining", "sdp"]);
+  assert.ok(body.remaining <= 90000);
+  await meter.alarm();
+  assert.ok(storage.value.call);
+  storage.value.call.deadline = 1;
+  await meter.alarm();
+  assert.equal(command, "session.close");
+  assert.equal(storage.value.call, undefined);
+  assert.equal(storage.value.used, 120);
+});
+test("reject excess spending, sanitize errors and retain uncertain calls", async (t) => {
+  const { send, storage } = setup();
+  storage.value = { day: Math.floor(Date.now() / 86400000), used: 5900 };
+  assert.equal((await send()).status, 429);
+  storage.value.day--;
+  const f = t.mock.method(
+    globalThis,
+    "fetch",
+    async () => new Response(key, { status: 401 }),
+  );
+  const r = await send();
+  assert.equal(r.status, 502);
+  assert.ok(!(await r.text()).includes(key));
+  assert.equal(storage.value.used, 0);
+  f.mock.mockImplementation(async () => {
+    throw Error(key);
+  });
+  assert.equal((await send()).status, 502);
+  assert.equal((await send()).status, 409);
+  assert.equal(storage.value.used, 120);
+});

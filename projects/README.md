@@ -11,3 +11,7 @@
 3. Keep credentials, meters, private device settings, audio and user data out of the repository. Give each project separate ports, local storage keys, a budget and its own ignored .env. A secret in JavaScript, a static build or the Git history is public.
 4. Add a clickable preview and direct play link to the [root README](../README.md), this index and the [Pages catalog](../docs/index.html). Clearly label free features, third-party services and API charges.
 5. Test from the deployed subpath, including mobile layout, denied permissions and operation without credentials. Check that a public visitor cannot trigger a paid request on a maintainer's account.
+
+## Reuse the personal gateway
+
+Add a project entry to [the Worker registry](../gateway/projects.js) with its own label, limits, coach styles and instructions. The [shared WebRTC adapter](../docs/shared/gateway.js) accepts a project ID, the validated Worker origin and an allowed duration. Follow [Avadhāna’s integration](avadhana/GPT-LIVE.md#the-shared-webrtc-gateway) for the ready, caption, answer and close events. All registered projects share the owner's daily allowance and single session slot. Test any new project with mock credentials before offering a reader update.

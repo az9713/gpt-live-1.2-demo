@@ -4,9 +4,9 @@
 
 The first prompt asks you to remember an elephant, a moon and a bicycle. An AI can turn that into an entertaining conversation. The application still needs to know exactly which words you saw, how many bells sounded and which question is pending. We divide the work accordingly. The game controls the sequence and checks. The model performs the coach’s part.
 
-## Two ways to hear the game
+## Browser speech and live conversation
 
-| Question | GitHub Pages | Local GPT-Live |
+| Question | Free browser voice | Local GPT-Live |
 | --- | --- | --- |
 | Who speaks? | The browser's speech synthesizer reads authored prompts. | OpenAI's `gpt-live-1.2` generates audio. |
 | Who listens? | Optionally, browser dictation for one answer at a time. | The model receives a continuous mono audio stream during the live session. |
@@ -21,7 +21,44 @@ The HTML defaults to `data-mode="browser"`. The static page skips the status req
 
 When the local Python server serves that same HTML, it substitutes the mode value `live`. This selects the GPT-Live UI. The flag is a presentation choice. **The security boundary is the local server**, its loopback bindings, allowed routes and origin checks. Changing a flag in a hosted page cannot create a backend.
 
-## Follow one session
+## The shared WebRTC gateway
+
+[Reader setup](../../gateway/README.md) · [Browser adapter](../../docs/shared/gateway.js) · [Access and approval](../../gateway/worker.js) · [Session policy](../../gateway/projects.js) · [Meter](../../gateway/meter.js)
+
+The Pages edition also offers a paid GPT-Live path through a reader-owned Cloudflare Worker. It can react to answers and handle “next card” like the local coach. It uses [OpenAI’s WebRTC setup](https://developers.openai.com/api/docs/guides/voice-webrtc).
+
+```mermaid
+sequenceDiagram
+    participant G as Game on Pages
+    participant W as Personal Worker window
+    participant D as Worker and Durable Object
+    participant O as OpenAI
+    G->>G: Prepare muted mic, data channel and offer
+    G->>W: Open owner sign-in window
+    W->>G: Ready
+    G->>W: Audio SDP, project and choices
+    W->>W: Owner approves estimated cost
+    W->>D: Same-origin POST /start
+    D->>D: Verify identity, validate, reserve time, set alarm
+    D->>O: POST /v1/live/sessions
+    O-->>D: Session ID and SDP answer
+    D-->>W: Answer and remaining time
+    W-->>G: Pinned postMessage, then close window
+    O-->>G: session.started
+    G->>O: Card via session.instructions.append
+    O-->>G: WebRTC audio and captions
+    G->>O: session.close
+    O-->>G: session.closed and usage
+    D->>O: At cutoff, attach and close if still active
+```
+
+The game opens a separate window from a user gesture so Cloudflare can authenticate in a first-party context. Both windows check the sender window and the exact origin. The browser cannot directly call the Worker’s paid endpoint cross-origin. The Worker checks the platform identity, owner email, request origin, content type and approval header. It discards unrecognized fields, fixes the model, disables storage and tools, and limits data-channel commands to cue updates and closure. The control window displays defaults from the project registry. The app never requests an API key.
+
+The HTTP call starts GPT-Live. Sending a duplicate `session.start` would be an error. The adapter waits for `session.started`, then passes the same events to the game as the Python adapter. WebRTC negotiates audio, so this path skips the PCM worklet. Transcript deltas update the editable answer and caption. At the end the browser stops its mic and waits up to ten seconds for final usage.
+
+The SQLite-backed Durable Object provides one reservation across all registered projects. It records the call ID server-side. At the deadline its [alarm](https://developers.cloudflare.com/durable-objects/api/alarms/) opens a short [sideband WebSocket](https://developers.openai.com/api/docs/guides/voice-server-controls) to close a still-running session. It never forwards reflected audio. An already-ended session can return 404. Failed closures retain the slot for retry. See [costs and failure modes](../../gateway/README.md#cost-and-limits).
+
+## Follow one local Python session
 
 ```mermaid
 sequenceDiagram

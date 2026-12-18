@@ -14,9 +14,12 @@ Hold three words in your head. Answer a ridiculous question. Count backwards. Wh
 | --- | --- | --- |
 | [Play for free](https://az9713.github.io/gpt-live-1.2-demo/avadhana/) | Text prompts and occasional bell cues | A browser. No account or microphone. |
 | [Play with voice](https://az9713.github.io/gpt-live-1.2-demo/avadhana/) | Browser narration. Tap **Dictate answer** on supported devices or use keyboard dictation. | No API key. The browser or operating system may use its own speech service. |
+| [GPT-Live on GitHub Pages](gateway/README.md) | A live AI coach that listens while speaking. Approve each round in your own Cloudflare Worker. | Your OpenAI API project and Cloudflare account. No local installation. |
 | [Run the GPT-Live coach](projects/avadhana/README.md#run-the-gpt-live-coach) | A conversational partner that hears you, reacts and changes cards when you say “next card” | A local Python server and your own funded OpenAI API project with model access. |
 
-The hosted game makes **zero OpenAI API calls**. GitHub Pages serves static files. For actual GPT-Live sessions, only your local server reads your key. Never paste a key into the public game.
+**[Set up your personal voice gateway](gateway/README.md)** · [Deploy to Cloudflare](https://deploy.workers.cloudflare.com/?url=https://github.com/az9713/gpt-live-1.2-demo)
+
+Free play and browser voice make zero OpenAI calls. For the real coach, select **GPT-Live 1.2 coach** in the game and enter only your own Worker’s URL. The Worker checks your Cloudflare Access identity and asks you to approve the estimated cost. Your OpenAI project pays for live audio at $0.05/min. Keep your key in a Worker secret or the optional local Python server. Never paste a key into the game.
 
 ### Choose your first round
 
@@ -26,8 +29,8 @@ The hosted game makes **zero OpenAI API calls**. GitHub Pages serves static file
 
 ## Project directory
 
-| Project | Browser edition | Local service and guides |
+| Project | Browser edition | Services and guides |
 | --- | --- | --- |
-| 01 · Avadhāna | [Play](https://az9713.github.io/gpt-live-1.2-demo/avadhana/) · [Source](docs/avadhana/) | [Setup, privacy, tests and phone access](projects/avadhana/) |
+| 01 · Avadhāna | [Play](https://az9713.github.io/gpt-live-1.2-demo/avadhana/) · [Source](docs/avadhana/) | [Personal gateway](gateway/) · [Local setup, privacy, tests and phone access](projects/avadhana/) |
 
 [Browse the collection](https://az9713.github.io/gpt-live-1.2-demo/) · [Add another project](projects/README.md)

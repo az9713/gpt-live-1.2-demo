@@ -827,3 +827,52 @@ details p {
     min-width: 100%;
   }
 }
+.gatewayLink {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 14px;
+  padding: 12px 16px;
+  margin-top: 20px;
+  color: var(--gold);
+  border: 1px solid #796141;
+  background: #282721;
+  text-align: left;
+}
+.gatewayLink small {
+  color: var(--ink);
+  font-weight: 400;
+}
+#worker {
+  display: block;
+  margin-top: 6px;
+  font-size: 16px;
+}
+#validation {
+  color: var(--gold);
+}
+#connecting + p {
+  overflow-wrap: anywhere;
+}
+@media (max-width: 520px) {
+  dialog:has(#worker) h2 {
+    font-size: 30px;
+    margin: 12px 0;
+  }
+  #content:has(#worker) {
+    font-size: 16px;
+    line-height: 1.35;
+  }
+  #content:has(#worker) p,
+  #content:has(#worker) label {
+    margin: 10px 0;
+  }
+  #content:has(#worker) .actions {
+    margin-top: 14px;
+    gap: 8px;
+  }
+  #content:has(#worker) button:not(.plain) {
+    padding: 10px 11px;
+    font-size: 15px;
+  }
+}

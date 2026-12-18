@@ -1,0 +1,287 @@
+// Pages never handles an API key or an Access cookie. A separate, owner-only
+// Worker window exchanges the WebRTC offer for an answer after confirmation.
+const channel = "personal-live-v1";
+const pref = "personal-live/gateway/v1";
+
+export function gatewayOrigin(raw) {
+  const value = raw.trim().toLowerCase();
+  if (
+    !/^https:\/\/[a-z0-9][a-z0-9-]{0,62}\.[a-z0-9][a-z0-9-]{0,62}\.workers\.dev\/?$/.test(
+      value,
+    )
+  )
+    return "";
+  return new URL(value).origin;
+}
+export function remembered() {
+  try {
+    return gatewayOrigin(localStorage.getItem(pref) || "");
+  } catch {
+    return "";
+  }
+}
+export function remember(origin) {
+  try {
+    if (origin && gatewayOrigin(origin))
+      localStorage.setItem(pref, gatewayOrigin(origin));
+    else localStorage.removeItem(pref);
+  } catch {}
+}
+
+export class GatewayLive {
+  constructor(notify, options) {
+    this.notify = notify;
+    this.options = options;
+    this.origin = gatewayOrigin(options.origin);
+    this.receive = (e) => this.message(e);
+  }
+
+  async start(level, coach) {
+    try {
+      if (!this.origin) throw Error();
+      this.preparing = true;
+      this.audio = document.createElement("audio");
+      this.audio.autoplay = true;
+      this.audio.setAttribute("playsinline", "");
+      const pc = (this.pc = new RTCPeerConnection());
+      pc.ontrack = (e) => {
+        if (this.closed) return;
+        this.audio.srcObject = e.streams[0] || new MediaStream([e.track]);
+        this.play();
+      };
+      pc.onconnectionstatechange = () => {
+        if (pc.connectionState === "failed")
+          this.fail("Connection lost. Check OpenAI usage.");
+      };
+      const stream = await navigator.mediaDevices.getUserMedia({
+        audio: { echoCancellation: true },
+        video: false,
+      });
+      if (this.closed) {
+        stream.getTracks().forEach((t) => t.stop());
+        return;
+      }
+      this.track = stream.getAudioTracks()[0];
+      this.track.enabled = false;
+      this.track.onended = () => this.fail("Microphone disconnected.");
+      pc.addTrack(this.track, stream);
+      const dc = (this.dc = pc.createDataChannel("oai-events"));
+      dc.onmessage = (e) => this.event(e.data);
+      dc.onclose = () => {
+        if (!this.closed)
+          this.fail("Live connection closed. Check OpenAI usage.");
+      };
+      const offer = await pc.createOffer();
+      await pc.setLocalDescription(offer);
+      if (pc.iceGatheringState !== "complete") {
+        await new Promise((resolve) => {
+          const timer = setTimeout(resolve, 3500);
+          pc.onicegatheringstatechange = () => {
+            if (pc.iceGatheringState === "complete") {
+              clearTimeout(timer);
+              resolve();
+            }
+          };
+        });
+      }
+      if (this.closed) return;
+      this.offer = {
+        project: this.options.project,
+        level,
+        coach,
+        seconds: this.options.seconds,
+        sdp: pc.localDescription.sdp,
+      };
+      window.addEventListener("message", this.receive);
+      this.timeout = setTimeout(
+        () => this.fail("Approval expired. Start again."),
+        180000,
+      );
+      this.notify({ kind: "prepared" });
+    } catch (error) {
+      this.fail(
+        error.name === "NotAllowedError"
+          ? "Microphone permission declined. Try free play."
+          : "Could not prepare WebRTC and your microphone. Use a current browser over HTTPS.",
+      );
+    }
+  }
+
+  open() {
+    if (this.closed || !this.offer || this.popup) return;
+    this.popup = window.open(
+      this.origin + "/",
+      "_blank",
+      "popup,width=500,height=720",
+    );
+    if (!this.popup)
+      return this.fail("Allow pop-ups for this page and try again.");
+    this.watch = setInterval(() => {
+      if (this.popup?.closed && !document.hidden) {
+        clearInterval(this.watch);
+        this.cancelTimer = setTimeout(
+          () =>
+            this.fail(
+              "Approval window closed. If you signed in, open it again.",
+            ),
+          900,
+        );
+      }
+    }, 400);
+    this.notify({ kind: "approving" });
+  }
+
+  detach() {
+    window.removeEventListener("message", this.receive);
+    clearInterval(this.watch);
+    clearTimeout(this.cancelTimer);
+    clearTimeout(this.timeout);
+    this.popup?.close();
+    this.popup = null;
+    this.offer = null;
+  }
+
+  async message(e) {
+    if (
+      !this.popup ||
+      e.source !== this.popup ||
+      e.origin !== this.origin ||
+      e.data?.channel !== channel ||
+      this.closed
+    )
+      return;
+    if (e.data.type === "ready") {
+      this.popup.postMessage(
+        { channel, type: "offer", offer: this.offer },
+        this.origin,
+      );
+      return;
+    }
+    if (e.data.type === "cancel") return this.fail("Approval cancelled.");
+    if (e.data.type !== "answer") return;
+    const { sdp, remaining } = e.data;
+    this.detach();
+    this.preparing = false;
+    if (
+      typeof sdp !== "string" ||
+      !Number.isFinite(remaining) ||
+      remaining <= 0
+    )
+      return this.fail("Session expired. Check usage.");
+    this.started =
+      performance.now() - Math.max(0, this.options.seconds * 1000 - remaining);
+    this.cutoff = setTimeout(
+      () => this.close(),
+      Math.min(remaining, this.options.seconds * 1000),
+    );
+    this.timeout = setTimeout(
+      () => this.fail("No live connection. Check your network and API usage."),
+      20000,
+    );
+    this.notify({ kind: "approved" });
+    try {
+      await this.pc.setRemoteDescription({ type: "answer", sdp });
+    } catch {
+      this.fail("WebRTC rejected the connection. Check API usage.");
+    }
+  }
+
+  play() {
+    this.audio.play().catch(() => {
+      if (!this.closed) this.notify({ kind: "playback" });
+    });
+  }
+  event(raw) {
+    let e;
+    try {
+      e = JSON.parse(raw);
+    } catch {
+      return;
+    }
+    if (e.type === "session.closed") return this.finish(e.usage?.seconds);
+    if (this.closed) return;
+    if (e.type === "error")
+      return this.fail("OpenAI reported a session error. Check your usage.");
+    if (e.type === "session.started" && !this.ready) {
+      clearTimeout(this.timeout);
+      this.ready = true;
+      this.mute(document.hidden);
+      this.notify({ kind: "ready", duration: this.options.seconds });
+    }
+    if (!this.ready || typeof e.delta !== "string") return;
+    if (e.type === "session.input_transcript.delta")
+      this.notify({ kind: "heard", text: e.delta });
+    if (e.type === "session.output_transcript.delta")
+      this.notify({ kind: "caption", text: e.delta });
+  }
+  send(text, kind = "card") {
+    if (!this.ready || this.closed || this.dc.readyState !== "open") return;
+    const cue =
+      kind === "review"
+        ? "REVIEW. Speak briefly now using these checks. "
+        : "CARD. Speak this new cue once now and wait. ";
+    this.dc.send(
+      JSON.stringify({
+        type: "session.instructions.append",
+        event_id: crypto.randomUUID(),
+        delegation_id: null,
+        content:
+          cue + "<say>" + text.slice(0, 680).replace(/[<>]/g, "") + "</say>",
+      }),
+    );
+  }
+  mute(on) {
+    if (this.track) this.track.enabled = !on;
+  }
+  fail(message) {
+    if (!this.closed) {
+      this.notify({ kind: "problem", message });
+      this.close();
+    }
+  }
+  close() {
+    if (this.closed) return;
+    this.closed = true;
+    this.detach();
+    clearTimeout(this.cutoff);
+    this.mute(true);
+    this.track?.stop();
+    this.audio?.pause();
+    if (this.dc?.readyState === "open") {
+      this.finalTimer = setTimeout(() => this.finish(), 10000);
+      try {
+        this.dc.send(
+          JSON.stringify({
+            type: "session.close",
+            event_id: crypto.randomUUID(),
+          }),
+        );
+        return;
+      } catch {}
+    }
+    this.finish();
+  }
+  finish(seconds) {
+    if (this.finished) return;
+    this.closed = this.finished = true;
+    this.detach();
+    clearTimeout(this.cutoff);
+    clearTimeout(this.finalTimer);
+    this.track?.stop();
+    this.pc?.close();
+    if (this.audio) {
+      this.audio.pause();
+      this.audio.srcObject = null;
+    }
+    if (this.started !== undefined)
+      this.notify({
+        kind: "end",
+        reason: "Voice ended",
+        state:
+          Number.isFinite(seconds) && seconds >= 0
+            ? "confirmed"
+            : "unconfirmed",
+        seconds,
+      });
+  }
+}

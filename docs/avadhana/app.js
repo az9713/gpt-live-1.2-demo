@@ -2,6 +2,7 @@ import { levels, coaches, makeGame, review } from "./cards.js";
 import { Live } from "./voice.js";
 import { canRead, canDictate, stopSpeech, readCue, dictate } from "./speech.js";
 const hosted = document.documentElement.dataset.mode !== "live";
+const gateway = hosted ? await import("../shared/gateway.js") : null;
 const projectURL =
   "https://github.com/az9713/gpt-live-1.2-demo/tree/main/projects/avadhana";
 const setupLink =
@@ -134,7 +135,8 @@ function home() {
  <p>Remember three words. I'll try to make you forget them in 60 seconds.</p>
  ${profile.plays ? '<div class="micro return">Welcome back. You’ve played ' + profile.plays + " " + (profile.plays === 1 ? "round" : "rounds") + ". " + link("Try a new set", "newSet") + "</div>" : ""}
  <div class="actions">${act("Play for free &nbsp; →", "start", "primary")}${act(micIcon + (hosted ? "Play with voice" : "Play with GPT-Live"), "live", "voice")}</div>
- <div class="micro">${hosted ? 'No API key needed<span class="split">·</span>Browser voice' : 'No mic for free play<span class="split">·</span>Voice $0.05/min'}<span class="split">·</span>${link("See an example", "demo")}</div>
+ <div class="micro">${hosted ? "Free text and browser voice" : 'No mic for free play<span class="split">·</span>Voice $0.05/min'}<span class="split">·</span>${link("See an example", "demo")}</div>
+ ${hosted ? act("<span>GPT-Live 1.2 coach</span><small>Your gateway · $0.05/min ↗</small>", "gatewayHome", "gatewayLink") : ""}
  </div><img src="./elephant.svg" alt="An elephant in a crimson cap riding a bicycle past a golden moon"></div>
  <section class="shelf"><div class="row"><h2>Choose your challenge</h2><div class="actions">${act("Enter code", "join", "plain")}${act("Help me choose →", "goals", "plain")}</div></div>
  <div class="levels">${levels.map(([name, desc, duration], j) => `<button class="tile" data-act="choose:${j}"><span class="row"><span class="index">0${j + 1}</span><small>${duration}</small></span><span class="serif">${name}</span><small>${desc}</small><span class="row"><span>${profile.stamps.includes(j) ? "Revisit" : "Try it"}</span> →</span></button>`).join("")}</div>
@@ -152,7 +154,30 @@ function choose(j, s = randomSeed(), shared = false) {
  <label><input type="checkbox" id="timed" ${timed ? "checked" : ""}> Show a gentle countdown in free play</label>
  <label><input type="checkbox" id="expert" ${expert ? "checked" : ""}> Show a detailed tally after the round</label>
  <div class="actions">${act("Play for free →", "free", "primary")}${act(micIcon + (hosted ? "Browser voice" : "Voice · $0.05/min"), "voice", "voice")}</div>
+ ${hosted ? act("GPT-Live 1.2 coach · $0.05/min", "gateway", "gatewayLink") : ""}
  <p class="micro under">No score by default. Skip any question or repeat for free. ${link("Meet the coaches", "coachThenChoose")}</p>`,
+  );
+}
+const gatewayGuide =
+  "https://github.com/az9713/gpt-live-1.2-demo/tree/main/gateway";
+function gatewayPanel() {
+  if (!hosted) return;
+  keepOptions();
+  const origin = gateway.remembered(),
+    limit = [90, 140, 220, 240, 420][level];
+  modal(
+    "GPT-Live 1.2 coach",
+    `
+  <p><strong>${levels[level][0]}</strong> · ${coaches[coach][0]} ${link("Change coach", "gatewayCoach")}</p>
+  <p>Approve each round on your Cloudflare Worker. <a href="${gatewayGuide}" target="_blank" rel="noopener noreferrer">First time? Set up your gateway ↗</a></p>
+  <label>Your Worker address<input id="worker" type="text" inputmode="url" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="https://name.account.workers.dev" value="${escapeText(origin)}"></label>
+  <p class="micro">Use only your own Worker. It directs your mic audio. Never paste an API key.</p>
+  <label><input type="checkbox" id="saveWorker" ${origin ? "checked" : ""}> Remember this address on this device</label>
+  <label>Voice allowance <select id="allowance"><option value="60">60 s · $0.050</option><option value="${limit}" selected>${limit} s · ${cost(limit)}</option></select></label>
+  <label><input type="checkbox" id="advanceSpeech" ${autoNext ? "checked" : ""}> Allow “next card” by voice</label>
+  <p class="micro">$0.05/min. Setup can cost 15 seconds. Your mic stays muted until you approve. ${link("Voice & privacy", "budget")}</p>
+  <p id="validation" role="alert"></p>
+  <div class="actions">${act("Prepare microphone →", "prepare", "primary")}${act("Play free", "free")}</div>`,
   );
 }
 function speechPanel() {
@@ -162,7 +187,7 @@ function speechPanel() {
  <p>${canDictate ? "Tap <strong>Dictate answer</strong> on an answer card to use the microphone for one response. Your browser may send audio to its speech provider. Check the transcript before continuing." : "This browser lacks built-in speech recognition. Type or use the microphone on your keyboard."}</p>
  ${canRead ? "" : "<p>This browser has no read-aloud support. You can still play with the visible prompts.</p>"}
  <div class="actions">${canRead || canDictate ? act(canRead ? "Start read-aloud" : "Start with dictation", "narrate", "primary") + act("Text only", "free") : act("Play with text", "free", "primary")}</div>
- <p class="micro under">The public game uses Web Speech. For an AI partner that can listen, respond and play along, ${setupLink} with your own account.</p>`,
+ <p class="micro under">For a conversational coach, ${link("use your gateway", "gateway")} or ${setupLink} with your own account.</p>`,
   );
 }
 function keepOptions() {
@@ -192,7 +217,7 @@ async function liveOptions() {
 function coachPanel(back) {
   modal(
     "Who’s playing with you?",
-    `<p>${hosted ? "Choose an opening cue and a read-aloud pace. Live conversation is available in the local GPT-Live edition." : "A voice style for your next GPT-Live round. In free play each coach offers a different opening cue."}</p>
+    `<p>${hosted ? "Choose an opening cue and a read-aloud pace. The GPT-Live coach uses this personality during a conversation." : "A voice style for your next GPT-Live round. In free play each coach offers a different opening cue."}</p>
  <div class="choices">${coaches.map(([name, desc], k) => `<button data-act="pick:${k}:${back}" aria-pressed="${k === coach}">${name}<small>${desc}</small></button>`).join("")}</div>
  <p class="micro">${hosted ? "Available voices depend on your device." : "A quiet room? Pick Silent observer for cues without banter."}</p>`,
   );
@@ -201,9 +226,9 @@ function budgetPanel() {
   if (hosted) {
     modal(
       "Voice & privacy",
-      `<p>All five challenges run on this page. No OpenAI key, GPT-Live connection or author-funded API requests. Browser speech can use your device or its speech service. Dictation only starts when you request an answer by microphone.</p>
-  <p>The game keeps answers in memory during the round. It saves only your optional passport and coach setting. Shared challenges include the level and seed. ${link("Review my passport", "passport")}</p>
-  <p class="under">${setupLink}. Keep your API key on your own computer. Never paste it into this page.</p>`,
+      `<p>All five challenges work for free without an OpenAI connection. Browser speech can use your device or its speech service. Dictation only starts when you request an answer by microphone.</p>
+  <p>The game keeps answers in memory during the round. It can save your optional passport, coach and gateway address on this device. Shared challenges include the level and seed. ${link("Review my passport", "passport")}</p>
+  <p class="under">Live play costs $0.05/min on your project. OpenAI receives microphone audio, cues and review checks. Your Worker handles setup and may receive recent audio during cutoff. No recordings are saved by the app. <a href="${gatewayGuide}" target="_blank" rel="noopener">Gateway and data guide</a> · ${setupLink}. Never paste a key here.</p><p>${gateway.remembered() ? link("Forget gateway address", "forgetWorker") : ""}</p>`,
     );
     return;
   }
@@ -348,10 +373,10 @@ function bells(c) {
     );
   });
 }
-function begin(live, read = false) {
+function begin(live, read = false, personal = null) {
   stopSpeech();
   narrated = read;
-  if (hosted) live = false;
+  if (hosted) live = !!personal;
   keepOptions();
   if ($("advanceSpeech")) autoNext = $("advanceSpeech").checked;
   endLive();
@@ -382,7 +407,8 @@ function begin(live, read = false) {
   page(
     `<div class="stage center"><img src="./elephant.svg" alt=""><h2>Getting your coach ready</h2><p id="connecting">Allow the microphone when your browser asks. Your first cue will appear here.</p><div class="actions">${act("Play free instead", "free")}${act("Cancel", "home", "plain")}</div></div>`,
   );
-  const v = (voice = new Live((e) => eventFromVoice(v, e)));
+  const Driver = personal ? gateway.GatewayLive : Live;
+  const v = (voice = new Driver((e) => eventFromVoice(v, e), personal));
   v.start(level, coach);
 }
 function endLive() {
@@ -405,7 +431,27 @@ function eventFromVoice(v, e) {
       $("ended").textContent = usageText(e);
     return;
   }
-  if (e.kind === "ready") {
+  if (e.kind === "prepared") {
+    $("connecting").textContent =
+      "Mic muted. Check the address and approve your round in the new window.";
+    $("connecting").insertAdjacentHTML(
+      "afterend",
+      '<p class="micro">' +
+        escapeText(v.origin) +
+        "</p>" +
+        act("Open my gateway ↗", "openGateway", "primary"),
+    );
+  } else if (e.kind === "approving" || e.kind === "approved") {
+    document.querySelector('[data-act="openGateway"]')?.remove();
+    $("connecting").textContent =
+      e.kind === "approved"
+        ? "Connecting to OpenAI…"
+        : "Approve the round in your gateway window, then return here.";
+  } else if (e.kind === "playback") {
+    v.needsPlay = true;
+    if ($("playAudio")) $("playAudio").hidden = false;
+  } else if (e.kind === "ready") {
+    if (document.hidden && hosted) v.mute(true);
     v.duration = e.duration;
     connecting = false;
     view = "play";
@@ -458,7 +504,9 @@ function usageText(e) {
     ? e.reason + " · " + e.seconds + " s · " + cost(e.seconds) + " estimated."
     : e.state === "not_started"
       ? "No voice session started."
-      : "Final usage unconfirmed. The local meter kept a full-round hold.";
+      : hosted
+        ? "Final usage unconfirmed. Check your OpenAI dashboard."
+        : "Final usage unconfirmed. The local meter kept a full-round hold.";
 }
 function changedToFree(msg) {
   endText = msg;
@@ -474,6 +522,7 @@ function changedToFree(msg) {
 function voiceBar() {
   return `<div id="liveTools" ${voice ? "" : "hidden"}><div class="row"><span class="micro"><span class="dot"></span><span id="mic">Mic on</span></span><span class="digits" id="meter"></span>
  <div class="flex">${view === "play" ? act(muted ? "Unmute" : "Mute", "mute", "pill") + act("Repeat cue", "repeat", "pill") : ""}${act("End voice", "stop", "pill")}</div></div>
+ <button id="playAudio" data-act="playAudio" ${voice?.needsPlay ? "" : "hidden"}>Tap to hear coach</button>
  <div class="captions" id="caption" aria-live="off"></div></div><p role="status" class="micro" id="ended">${escapeText(endText)}</p>`;
 }
 function speechTools(answer) {
@@ -532,7 +581,10 @@ function tick() {
   if (voice?.started && $("meter")) {
     const s = Math.ceil((now - voice.started) / 1000);
     $("meter").textContent =
-      cost(s) + " · " + Math.max(0, voice.duration - s) + "s left";
+      cost(hosted ? Math.max(15, s) : s) +
+      " · " +
+      Math.max(0, voice.duration - s) +
+      "s left";
   }
 }
 setInterval(tick, 250);
@@ -592,7 +644,7 @@ function finish(first = false) {
  <div class="card"><div class="tag">Round complete · ${levels[level][0]}</div><h2>${intro}</h2><p>${tips[level]}</p>
  ${voiceBar()}<div class="under">${expert ? "<h3>" + hit + " of " + checks.length + " automatic checks matched</h3>" : ""}${detail}</div>
  ${artText}<p class="micro">Checks compare words and numbers. Transcription can miss a word. ${act("Correct answers", "edit", "plain link")}</p>
- <div class="actions">${act("Fresh round · free", "fresh", "primary")}${act(hosted ? "Play with voice" : "Try live", "againLive", "voice")}${act("Same round", "same", "pill")}${act("Share challenge", "share", "plain")}</div></div>
+ <div class="actions">${act("Fresh round · free", "fresh", "primary")}${act(hosted ? "Play with voice" : "Try live", "againLive", "voice")}${hosted ? act("GPT-Live coach", "gateway", "pill") : ""}${act("Same round", "same", "pill")}${act("Share challenge", "share", "plain")}</div></div>
  <h3 class="under">Where to next?</h3>
  <p>In Avadhāna, a poet returns to an unfinished line after other questions. You’ve just tried a small part of that art. ${link("Discover its origins", "origins")}</p>
  <div class="routes"><button class="route" data-act="choose:${Math.min(4, level + 1)}"><span class="tag">Go deeper</span>${levels[Math.min(4, level + 1)][0]}</button><button class="route" data-act="side"><span class="tag">Go sideways</span>A Roman memory palace</button><button class="route" data-act="rhythm"><span class="tag">Unexpected</span>Speak a rhythm</button></div>
@@ -672,7 +724,7 @@ async function action(id) {
     );
     return;
   }
-  if (view === "review" && voice && op !== "stop") {
+  if (view === "review" && voice && op !== "stop" && op !== "playAudio") {
     endLive();
     changedToFree(endText);
   }
@@ -723,6 +775,7 @@ async function action(id) {
       coach = Number(k);
       save();
       if (b === "live") liveOptions();
+      else if (b === "gateway") gatewayPanel();
       else if (b === "choose") choose(level, seed);
       else {
         panel.close();
@@ -744,6 +797,46 @@ async function action(id) {
       break;
     case "voice":
       liveOptions();
+      break;
+    case "gatewayHome":
+      level = seed = 0;
+      gatewayPanel();
+      break;
+    case "gateway":
+      gatewayPanel();
+      break;
+    case "gatewayCoach":
+      coachPanel("gateway");
+      break;
+    case "forgetWorker":
+      gateway.remember("");
+      budgetPanel();
+      break;
+    case "prepare": {
+      const origin = gateway.gatewayOrigin($("worker").value);
+      if (!origin) {
+        $("worker").value = "";
+        $("validation").textContent =
+          "Enter only your https://name.account.workers.dev address, without a path or key.";
+        break;
+      }
+      gateway.remember($("saveWorker").checked ? origin : "");
+      begin(true, false, {
+        origin,
+        project: "avadhana",
+        seconds: Number($("allowance").value),
+      });
+      break;
+    }
+    case "openGateway":
+      voice?.open();
+      break;
+    case "playAudio":
+      if (voice) {
+        voice.needsPlay = false;
+        $("playAudio").hidden = true;
+        voice.play();
+      }
       break;
     case "connect":
       if (!hosted) begin(true);
@@ -877,7 +970,8 @@ window.addEventListener("pagehide", () => {
 });
 document.addEventListener("visibilitychange", () => {
   if (document.hidden) stopSpeech();
-  if (document.hidden && voice) {
+  else if (hosted && voice?.ready && view === "play") voice.mute(muted);
+  if (document.hidden && voice && !voice.preparing) {
     endLive();
     changedToFree("Voice stopped when you left this tab.");
     if (view === "connecting") home();
