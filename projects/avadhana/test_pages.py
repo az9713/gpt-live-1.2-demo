@@ -63,7 +63,8 @@ def test(url, browser):
             page.locator(f'[data-act="{act}"]:visible').last.click()
 
         assert page.locator("html").get_attribute("data-mode") == "browser"
-        assert page.locator("img").evaluate("(el)=>el.naturalWidth") > 0
+        # The asynchronously loaded gateway module can delay insertion of the hero.
+        page.wait_for_function("document.querySelector('main img')?.naturalWidth > 0")
         assert not page.locator("input[type=password]").count()
         tap("live")
         tap("narrate")
