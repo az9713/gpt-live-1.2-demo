@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="en" data-mode="browser">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <meta name="theme-color" content="#081922" />
+    <title>Avadhāna · The Human Arcade</title>
+    <link rel="icon" href="./elephant.svg" />
+    <link rel="stylesheet" href="./style.css" />
+    <script src="./app.js" type="module"></script>
+  </head>
+  <body>
+    <header>
+      <div class="wrap bar">
+        <button
+          class="brand plain"
+          data-act="home"
+          aria-label="The Human Arcade home"
+        >
+          <svg
+            width="40"
+            height="40"
+            viewBox="0 0 40 40"
+            fill="none"
+            stroke="currentColor"
+          >
+            <circle cx="20" cy="20" r="18" />
+            <ellipse cx="20" cy="20" rx="7" ry="17" />
+            <ellipse
+              cx="20"
+              cy="20"
+              rx="7"
+              ry="17"
+              transform="rotate(60 20 20)"
+            />
+            <ellipse
+              cx="20"
+              cy="20"
+              rx="7"
+              ry="17"
+              transform="rotate(-60 20 20)"
+            />
+            <circle cx="20" cy="20" r="3" fill="currentColor" /></svg
+          >The Human Arcade
+        </button>
+        <div class="actions">
+          <button class="plain" data-act="origins">Origins</button
+          ><button class="plain" data-act="coach">Coach</button
+          ><button class="pill" data-act="passport">Passport</button>
+        </div>
+      </div>
+    </header>
+    <main id="main" class="wrap" tabindex="-1"></main>
+    <footer class="wrap">
+      <span>Avadhāna &nbsp; / &nbsp; A modern game of attention</span
+      ><button class="plain" data-act="budget" id="budget">
+        Voice &amp; privacy
+      </button>
+    </footer>
+    <dialog id="panel" aria-labelledby="modalTitle">
+      <div class="row">
+        <b class="tag">The Human Arcade</b
+        ><button class="icon" id="close" aria-label="Close">×</button>
+      </div>
+      <div id="content"></div>
+    </dialog>
+    <div id="toast" role="status"></div>
+  </body>
+</html>
