@@ -8,13 +8,22 @@ import { approvalPage } from "../../gateway/worker.js";
 import { PersonalMeter } from "../../gateway/meter.js";
 
 const dir = fileURLToPath(new URL(".", import.meta.url));
-const host = "127.0.0.1:8802";
+const physics = process.argv.includes("--physics");
+const project = physics ? "physics" : "academy";
+const port = physics ? 8803 : 8802;
+const host = "127.0.0.1:" + port;
 const origin = "http://" + host;
-const keyPath = process.argv[2] || dir + ".env";
+const keyPath =
+  process.argv.slice(2).find((p) => p !== "--physics") ||
+  (physics
+    ? fileURLToPath(new URL("../physics/.env", import.meta.url))
+    : dir + ".env");
 const key = existsSync(keyPath)
   ? parseEnv(readFileSync(keyPath, "utf8")).OPENAI_API_KEY?.trim()
   : "";
-const meterPath = dir + "usage.local";
+const meterPath = physics
+  ? fileURLToPath(new URL("../physics/usage.local", import.meta.url))
+  : dir + "usage.local";
 let operation = Promise.resolve(),
   alarm;
 function exclusive(fn) {
@@ -86,18 +95,32 @@ class LoopbackMeter extends PersonalMeter {
   }
 }
 const meter = new LoopbackMeter({ storage }, { OPENAI_API_KEY: key });
-const assets = new Set([
-  "/academy/index.html",
-  "/academy/app.js",
-  "/academy/style.css",
-  "/academy/roles.mjs",
-  "/academy/session.mjs",
-  "/academy/visual.mjs",
-  "/academy/sample.mp3",
-  "/academy/sample.json",
-  "/academy/mark.svg",
-  "/shared/gateway.js",
-]);
+const assets = new Set(
+  physics
+    ? [
+        "/physics/index.html",
+        "/physics/mark.svg",
+        "/physics/app.js",
+        "/physics/style.css",
+        "/physics/rig.mjs",
+        "/physics/physics.mjs",
+        "/physics/vision.mjs",
+        "/physics/example.mp3",
+        "/shared/gateway.js",
+      ]
+    : [
+        "/academy/index.html",
+        "/academy/app.js",
+        "/academy/style.css",
+        "/academy/roles.mjs",
+        "/academy/session.mjs",
+        "/academy/visual.mjs",
+        "/academy/sample.mp3",
+        "/academy/sample.json",
+        "/academy/mark.svg",
+        "/shared/gateway.js",
+      ],
+);
 const mime = {
   html: "text/html; charset=utf-8",
   css: "text/css",
@@ -129,7 +152,7 @@ const server = http.createServer(async (req, res) => {
     const path = req.url;
     if (req.method === "GET") {
       if (path === "/") {
-        res.writeHead(302, { Location: "/academy/" });
+        res.writeHead(302, { Location: "/" + project + "/" });
         return res.end();
       }
       if (path === "/approve") {
@@ -139,7 +162,8 @@ const server = http.createServer(async (req, res) => {
         for (const [k, v] of page.headers) res.setHeader(k, v);
         return send(200, await page.text(), "text/html; charset=utf-8");
       }
-      const asset = path === "/academy/" ? "/academy/index.html" : path;
+      const asset =
+        path === "/" + project + "/" ? "/" + project + "/index.html" : path;
       if (!assets.has(asset)) return send(404, "Unknown asset");
       let data = readFileSync(new URL("../../docs" + asset, import.meta.url));
       if (asset.endsWith(".html"))
@@ -166,7 +190,7 @@ const server = http.createServer(async (req, res) => {
       body += chunk;
       if (body.length > 50000) return send(413, "Too large");
     }
-    if (path === "/start" && JSON.parse(body).project !== "academy")
+    if (path === "/start" && JSON.parse(body).project !== project)
       return send(400, "Unknown project");
     const reply = await exclusive(() =>
       meter.fetch(new Request(origin + path, { method: "POST", body })),
@@ -176,11 +200,13 @@ const server = http.createServer(async (req, res) => {
     return send(503, "Request unavailable");
   }
 });
-server.listen(8802, "127.0.0.1", async () => {
+server.listen(port, "127.0.0.1", async () => {
   console.log(
-    "Academy at " +
+    "Studio at " +
       origin +
-      "/academy/ · " +
+      "/" +
+      project +
+      "/ · " +
       (key ? "local approval" : "sample only"),
   );
   const previous = await storage.get();

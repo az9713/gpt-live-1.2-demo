@@ -1,0 +1,394 @@
+import {
+  GatewayLive,
+  gatewayOrigin,
+  remembered,
+  remember,
+} from "../shared/gateway.js";
+const $ = (id) => document.getElementById(id);
+const runner = document.documentElement.dataset.runner;
+const rates = [60, 180, 300],
+  cost = (s) => "$" + ((s * 0.07) / 60).toFixed(3).replace(/0$/, "");
+const probe =
+  "Look at the latest simulation frame now. Which side of the cyan pivot is the orange ball on? If released from rest, which way should the cart accelerate first, and why? Two short sentences.";
+const html = (s) =>
+  String(s).replace(
+    /[&<>"']/g,
+    (c) =>
+      ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[
+        c
+      ],
+  );
+const btn = (go, label, style = "") =>
+  '<button class="' + style + '" data-go="' + go + '">' + label + "</button>";
+export function partner({ modal, toast, pose, icon, mode, blind, sheet }) {
+  const compare =
+    "Inspect the four frames in reading order. Compare the orange bob relative to the pivot in the first and last frames. Is the lean growing or shrinking? Cite visible evidence and one uncertainty. Do not guess hidden settings.";
+  function question() {
+    return sheet()
+      ? compare
+      : mode() === 2
+        ? "Describe the visible lean and locate the pivot. With the cart locked, how could a vertical drive change stability? Avoid guessing the frequency."
+        : probe;
+  }
+  const panel = $("partner"),
+    label = $("visionState");
+  let v = null,
+    muted = false,
+    timer,
+    alarm,
+    wait,
+    events = [],
+    stats,
+    elapsed = 0,
+    seconds,
+    spoken = "",
+    initial = false,
+    launch = 0,
+    failed = "";
+  function trace(type, direction, n) {
+    events.push(
+      ((performance.now() - launch) / 1000).toFixed(1) +
+        "s " +
+        (direction === "in" ? "← " : "→ ") +
+        type +
+        (Number.isFinite(n) ? " " + n + " s" : ""),
+    );
+    if (events.length > 40) events.shift();
+    updateInspector();
+  }
+  function updateInspector() {
+    if (!$("packets")) return;
+    $("packets").textContent =
+      "Canvas · 1200 × 650 · up to 15 fps\nH.264 over WebRTC · send only\n" +
+      (stats
+        ? "Encoded frames " +
+          stats.frames +
+          " · " +
+          (stats.bytes / 1024).toFixed(1) +
+          " KiB sent"
+        : "Waiting for outbound media") +
+      "\n\n" +
+      (events.join("\n") || "No call yet. Live events appear here.");
+    $("packets").scrollTop = $("packets").scrollHeight;
+  }
+  function inspector() {
+    modal(
+      "GPT-Live 1.2 · vision",
+      '<p>The browser captures only the apparatus canvas and your microphone. No desktop or webcam access. A separate WebRTC data channel carries questions and captions. We send no state vector, control settings or correct answer.</p><pre>POST /v1/live/sessions\nmodel   gpt-live-1.2\nstore   false\nmedia   audio + canvas video</pre><pre id="packets"></pre><p>Frame counts measure browser output. GPT-Live samples the video and can miss fast motion. Slow playback or pause to examine a pose. Pausing the simulation does not pause billing.</p><a href="https://developers.openai.com/api/docs/guides/voice-webrtc" target="_blank" rel="noopener">WebRTC guide ↗</a>',
+    );
+    updateInspector();
+  }
+  function idle(note = "") {
+    label.textContent = "Vision";
+    panel.innerHTML =
+      "<p>Let GPT-Live watch the rig, predict a fall and explain how to catch it.</p>" +
+      btn("connect", icon("wave") + "Connect lab partner", "primary") +
+      btn("sample", icon("play") + "Hear a real vision test", "link") +
+      (note ? '<div class="sub" role="status">' + html(note) + "</div>" : "");
+  }
+  function open() {
+    if (v) {
+      panel.scrollIntoView({ block: "center" });
+      return;
+    }
+    if (runner === "offline")
+      return modal(
+        "Sample mode",
+        "<p>Start the local runner with a server-side OpenAI credential, or connect your personal Worker from the public lab.</p>",
+      );
+    const origin = remembered();
+    modal(
+      "Connect GPT-Live 1.2",
+      "<p>Share a live view of the simulation and speak to an AI physicist. Only the rig canvas and your microphone are transmitted. No camera, screen sharing or external tools.</p>" +
+        (runner === "local"
+          ? "<p>Approve this session in your local gateway window.</p>"
+          : '<p>Use a Worker you control with the Project 03 update. <a href="https://github.com/az9713/gpt-live-1.2-demo/tree/main/gateway#use-the-physics-lab" target="_blank" rel="noopener">Setup or upgrade ↗</a></p><label>Your Worker address<input id="origin" value="' +
+            html(origin) +
+            '" placeholder="https://name.account.workers.dev" autocomplete="off" spellcheck="false"></label><label><input id="remember" type="checkbox" ' +
+            (origin ? "checked" : "") +
+            ">Remember address on this device</label><p>Never enter a key here. The Worker selects the media destination.</p>") +
+        '<label>Maximum connection time<select id="seconds">' +
+        rates
+          .map(
+            (s, i) =>
+              '<option value="' +
+              i +
+              '">' +
+              s / 60 +
+              " min · " +
+              cost(s) +
+              " estimated</option>",
+          )
+          .join("") +
+        '</select></label><p>Up to $0.07/min with video. Muting or pausing keeps the meter running. Setup can cost 15 seconds. Leaving the active tab ends the call.</p><p id="error" role="alert"></p>' +
+        btn("prepare", "Prepare microphone", "primary"),
+    );
+  }
+  function start() {
+    const origin = runner === "local" ? "" : gatewayOrigin($("origin").value);
+    if (runner !== "local" && !origin) {
+      $("origin").value = "";
+      $("error").textContent =
+        "Enter only the HTTPS address of your workers.dev gateway.";
+      return;
+    }
+    if (runner !== "local") remember($("remember").checked ? origin : "");
+    const level = +$("seconds").value;
+    seconds = rates[level];
+    $("modal").close();
+    $("recording")?.pause();
+    events = [];
+    stats = null;
+    muted = false;
+    elapsed = 0;
+    initial = false;
+    failed = "";
+    spoken = "";
+    launch = performance.now();
+    const current = (v = new GatewayLive((e) => event(current, e), {
+      project: "physics",
+      canvas: $("rig"),
+      local: runner === "local",
+      origin,
+      seconds,
+      trace,
+    }));
+    label.textContent = "Setup";
+    panel.innerHTML =
+      '<p id="msg">Allow your microphone. Video starts after approval.</p><div class="tools"><button data-go="approve" id="pop" class="primary" hidden>Open approval window ↗</button>' +
+      btn("end", "Cancel") +
+      "</div>";
+    panel.scrollIntoView({ block: "nearest" });
+    v.start(level, 0);
+  }
+  function finish(text) {
+    $("sending").hidden = true;
+    clearInterval(timer);
+    clearTimeout(wait);
+    clearTimeout(alarm);
+    v = null;
+    document.querySelector(".connect").innerHTML =
+      icon("wave") + "GPT-Live 1.2";
+    idle(text);
+    if (spoken)
+      panel.insertAdjacentHTML(
+        "beforeend",
+        "<details><summary>Last explanation</summary><p>" +
+          html(spoken) +
+          "</p></details>",
+      );
+  }
+  function end() {
+    if (!v) return;
+    const current = v;
+    if (current.started === undefined) {
+      finish(failed || "Cancelled before connection.");
+      current.close();
+      return;
+    }
+    clearTimeout(wait);
+    clearInterval(timer);
+    label.textContent = "Closing";
+    current.close();
+  }
+  function ask(question) {
+    if (!v?.ready || v.closed || !stats?.frames)
+      return toast("Waiting for video frames.");
+    if (v.instruct(question)) {
+      $("caption").textContent = "Watching the rig…";
+      spoken = "";
+    }
+  }
+  async function statsTick(current) {
+    if (v !== current || current.closed) return;
+    elapsed = Math.min(
+      seconds,
+      Math.max(0, (performance.now() - current.started) / 1000),
+    );
+    label.textContent = Math.ceil(seconds - elapsed) + " s left";
+    $("sendingLabel").textContent = "Sharing rig · " + label.textContent;
+    try {
+      const data = await current.videoSender.getStats();
+      if (v !== current || current.closed) return;
+      data.forEach((r) => {
+        if (r.type === "outbound-rtp" && !r.isRemote)
+          stats = {
+            frames: r.framesEncoded || r.framesSent || 0,
+            bytes: r.bytesSent || 0,
+          };
+      });
+      $("stream").textContent =
+        (stats?.frames ? stats.frames + " frames sent" : "Starting video") +
+        " · " +
+        cost(Math.max(15, elapsed)) +
+        " est.";
+      updateInspector();
+      if (stats?.frames && !initial) {
+        initial = true;
+        clearTimeout(alarm);
+        wait = setTimeout(() => {
+          if (v === current && !current.closed)
+            ask(
+              sheet()
+                ? compare
+                : blind()
+                  ? probe
+                  : "Inspect the current image. Say briefly what you can see about the orange bob relative to the cyan pivot. Invite a test. Do not guess hidden variables.",
+            );
+        }, 1800);
+      }
+    } catch {}
+  }
+  function event(current, e) {
+    if (v !== current) return;
+    switch (e.kind) {
+      case "prepared":
+        $("msg").textContent = "Mic muted. Verify the address: " + v.origin;
+        $("pop").hidden = false;
+        break;
+      case "approving":
+        $("pop").hidden = true;
+        $("msg").textContent = "Approve in the new window and return here.";
+        break;
+      case "approved":
+        $("msg").textContent = "Connecting to OpenAI…";
+        break;
+      case "ready":
+        $("sending").hidden = false;
+        document.querySelector(".connect").innerHTML = icon("wave") + "On air";
+        panel.innerHTML =
+          '<p id="stream" class="sub"></p><div id="caption" aria-live="polite">Waiting for canvas video…</div><div class="tools">' +
+          btn("probe", "Read pose") +
+          btn("explain", "Explain motion") +
+          btn("mute", "Mute") +
+          btn("end", "End call", "stop") +
+          "</div>" +
+          btn("api", "Inspect API & frames", "link");
+        timer = setInterval(() => statsTick(current), 500);
+        statsTick(current);
+        alarm = setTimeout(() => {
+          if (!initial) {
+            failed = "No outbound video detected. Try a different browser.";
+            end();
+          }
+        }, 11000);
+        if (v.blocked) event(current, { kind: "playback" });
+        break;
+      case "caption":
+        spoken += e.text;
+        $("caption").textContent = spoken.slice(-1500);
+        $("caption").scrollTop = $("caption").scrollHeight;
+        break;
+      case "playback":
+        current.blocked = true;
+        if ($("caption") && !panel.querySelector('[data-go="audio"]'))
+          panel.insertAdjacentHTML(
+            "afterbegin",
+            btn("audio", "Tap to hear GPT-Live", "primary"),
+          );
+        break;
+      case "problem":
+        failed = e.message;
+        end();
+        break;
+      case "end":
+        finish(
+          failed +
+            " " +
+            (e.state === "confirmed"
+              ? e.seconds + " s · up to " + cost(e.seconds) + " estimated."
+              : "Usage unconfirmed. Check OpenAI usage."),
+        );
+        break;
+    }
+  }
+  function challenge() {
+    if (!v?.ready) return;
+    clearTimeout(wait);
+    const current = v;
+    wait = setTimeout(() => {
+      if (v === current && initial && blind()) ask(question());
+    }, 1900);
+  }
+  function action(op) {
+    switch (op) {
+      case "api":
+        return inspector();
+      case "connect":
+        return open();
+      case "prepare":
+        return start();
+      case "approve":
+        v?.open();
+        break;
+      case "end":
+        end();
+        break;
+      case "probe":
+        clearTimeout(wait);
+        ask(question());
+        break;
+      case "explain":
+        clearTimeout(wait);
+        ask(
+          sheet()
+            ? compare
+            : "Use the sequence of frames you actually saw. Describe the change, offer a physical explanation and propose one test to distinguish it from an alternative. Say if there was too little motion to tell.",
+        );
+        break;
+      case "audio":
+        panel.querySelector('[data-go="audio"]').remove();
+        v.play();
+        break;
+      case "mute":
+        muted = !muted;
+        v.mute(muted);
+        panel.querySelector('[data-go="mute"]').textContent = muted
+          ? "Unmute"
+          : "Mute";
+        break;
+      case "sample":
+        pose(-24);
+        label.textContent = "Replay";
+        panel.innerHTML =
+          '<p>GPT-Live saw a −24° pose with the readouts hidden. Can you catch the physics mistake? Recorded AI voice · free playback.</p><audio id="recording" controls src="example.mp3"></audio><details><summary>Transcript</summary><p>“The orange ball is left of the pivot. The cart should accelerate left first, balancing the ball’s initial rightward swing and conserving horizontal momentum.”</p></details><p>Which part holds up?</p><div class="tools">' +
+          btn("direction", "Direction only") +
+          btn("reason", "Explanation only") +
+          btn("both", "Both") +
+          '</div><p id="verdict" role="status"></p>' +
+          btn("leaveSample", "Return to live setup", "link");
+        $("recording")
+          .play()
+          .catch(() => {});
+        break;
+      case "direction":
+      case "reason":
+      case "both":
+        $("verdict").textContent =
+          (op === "direction" ? "Correct. " : "Only the direction is right. ") +
+          "The bob starts at rest. A strong leftward acceleration moves the pivot under it. The drive applies an external horizontal force, so the cart and bob do not conserve horizontal momentum. Advance one frame and check the cart position and angular velocity.";
+        break;
+      case "leaveSample":
+        $("recording")?.pause();
+        idle();
+        break;
+    }
+  }
+  window.addEventListener("pagehide", end);
+  document.addEventListener("visibilitychange", () => {
+    if (document.hidden) {
+      $("recording")?.pause();
+      if (v && !v.preparing) end();
+    } else if (v?.ready && !v.closed) v.mute(muted);
+  });
+  idle();
+  function analyze() {
+    if (!v?.ready || !initial) return;
+    clearTimeout(wait);
+    const current = v;
+    wait = setTimeout(() => {
+      if (current === v && sheet()) ask(compare);
+    }, 2000);
+  }
+  return { action, challenge, analyze, sending: () => v?.ready && !v.closed };
+}

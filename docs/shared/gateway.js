@@ -32,7 +32,12 @@ export class GatewayLive {
   constructor(notify, options) {
     this.notify = notify;
     this.options = options;
-    this.local = options.local && location.origin === "http://127.0.0.1:8802";
+    this.local =
+      options.local &&
+      location.origin ===
+        (options.project === "physics"
+          ? "http://127.0.0.1:8803"
+          : "http://127.0.0.1:8802");
     this.origin = this.local ? location.origin : gatewayOrigin(options.origin);
     this.receive = (e) => this.message(e);
   }
@@ -66,6 +71,23 @@ export class GatewayLive {
       this.track.enabled = false;
       this.track.onended = () => this.fail("Microphone disconnected.");
       pc.addTrack(this.track, stream);
+      if (this.options.project === "physics") {
+        const canvas = this.options.canvas;
+        if (!(canvas instanceof HTMLCanvasElement) || !canvas.captureStream)
+          return this.fail(
+            "Canvas sharing needs a browser with captureStream support.",
+          );
+        const tx = pc.addTransceiver("video", { direction: "sendonly" });
+        const codecs = RTCRtpSender.getCapabilities("video")?.codecs.filter(
+          (c) => c.mimeType.toLowerCase() === "video/h264",
+        );
+        if (!codecs?.length)
+          return this.fail(
+            "H.264 video is unavailable. Try a current Safari, Edge or Chrome browser.",
+          );
+        tx.setCodecPreferences(codecs);
+        this.videoSender = tx.sender;
+      }
       const dc = (this.dc = pc.createDataChannel("oai-events"));
       dc.onmessage = (e) => this.event(e.data);
       dc.onclose = () => {
@@ -182,7 +204,16 @@ export class GatewayLive {
     );
     this.notify({ kind: "approved" });
     try {
+      if (this.videoSender && !/^m=video [1-9]/m.test(sdp))
+        return this.fail("Video was declined. Check your project and network.");
       await this.pc.setRemoteDescription({ type: "answer", sdp });
+      if (this.videoSender && !this.closed) {
+        this.videoTrack = this.options.canvas
+          .captureStream(15)
+          .getVideoTracks()[0];
+        this.videoTrack.onended = () => this.fail("Canvas video ended.");
+        await this.videoSender.replaceTrack(this.videoTrack);
+      }
     } catch {
       this.fail("WebRTC rejected the connection. Check API usage.");
     }
@@ -268,6 +299,7 @@ export class GatewayLive {
     clearTimeout(this.cutoff);
     this.mute(true);
     this.track?.stop();
+    this.videoTrack?.stop();
     this.audio?.pause();
     if (this.dc?.readyState === "open") {
       this.finalTimer = setTimeout(() => this.finish(), 10000);
@@ -291,6 +323,7 @@ export class GatewayLive {
     clearTimeout(this.cutoff);
     clearTimeout(this.finalTimer);
     this.track?.stop();
+    this.videoTrack?.stop();
     this.pc?.close();
     if (this.audio) {
       this.audio.pause();

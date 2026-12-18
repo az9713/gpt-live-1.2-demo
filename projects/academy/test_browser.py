@@ -44,6 +44,7 @@ def run(p, online=False):
                     ".mjs": "text/javascript",
                     ".html": "text/html; charset=utf-8",
                     ".svg": "image/svg+xml",
+                    ".png": "image/png",
                     ".mp3": "audio/mpeg",
                     ".json": "application/json",
                     ".css": "text/css",

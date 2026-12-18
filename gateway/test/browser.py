@@ -78,6 +78,7 @@ def run(p, live=None):
                     ".html": "text/html; charset=utf-8",
                     ".js": "text/javascript",
                     ".svg": "image/svg+xml",
+                    ".png": "image/png",
                     ".css": "text/css",
                 }[file.suffix],
             )

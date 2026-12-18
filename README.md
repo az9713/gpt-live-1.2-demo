@@ -1,6 +1,16 @@
 # GPT-Live 1.2 demos
 
-A collection of small experiments in what changes when an AI can listen and speak at the same time. Each project includes a playable browser edition, its own code and a guide to how it uses the model.
+A collection of small experiments in what changes when an AI can see, listen and speak in real time. Each project includes a playable browser edition, its own code and a guide to how it uses the model.
+
+## 03 · Phase Lab — Inverted pendulum
+
+**[Open the physics lab](https://az9713.github.io/gpt-live-1.2-demo/physics/)** · [Experiments, equations and API guide](projects/physics/) · [Enable live vision](gateway/README.md#use-the-physics-lab)
+
+[![A simulated cart and inverted pendulum with controls and a phase plot](docs/physics/preview.png)](https://az9713.github.io/gpt-live-1.2-demo/physics/)
+
+Drag the orange bob, catch it with a moving cart, delay the controller or shake the pivot. **Hear a real vision test** plays a recorded GPT-Live answer. Can you spot the physics error? The simulator, recording, plots and CSV export work for free.
+
+For live reasoning, select **Blind test**, then **Connect lab partner**. Ask GPT-Live which way to accelerate. It receives microphone audio and a video of the apparatus canvas. Only you see the controls and the measured state. A one-minute video session costs about $0.07. Existing Workers need the [Project 03 update](gateway/README.md#use-the-physics-lab).
 
 ## 02 · The Human Academy — one API, twenty roles
 
@@ -41,6 +51,7 @@ Free play and browser voice make zero OpenAI calls. For the real coach, select *
 
 | Project | Browser edition | Services and guides |
 | --- | --- | --- |
+| 03 · Phase Lab | [Inverted pendulum](https://az9713.github.io/gpt-live-1.2-demo/physics/) · [Source](docs/physics/) | [Physics and live vision guide](projects/physics/) · [Personal gateway](gateway/) |
 | 02 · The Human Academy | [Studio](https://az9713.github.io/gpt-live-1.2-demo/academy/) · [Source](docs/academy/) | [Setup and API walkthrough](projects/academy/) · [Personal gateway](gateway/) |
 | 01 · Avadhāna | [Play](https://az9713.github.io/gpt-live-1.2-demo/avadhana/) · [Source](docs/avadhana/) | [Personal gateway](gateway/) · [Local setup, privacy, tests and phone access](projects/avadhana/) |
 

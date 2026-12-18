@@ -10,7 +10,7 @@ For a free round, choose **Play for free** or **Play with voice**. You can skip 
 
 - A browser that supports WebRTC, microphone access and opening a second window. Start in Safari on iPhone or a recent desktop browser. Avoid embedded social media browsers.
 - Your own GitHub and [Cloudflare](https://dash.cloudflare.com/) accounts. You need permission to create Workers, a Durable Object and an Access application. The gateway uses [SQLite-backed Durable Objects](https://developers.cloudflare.com/durable-objects/platform/pricing/), supported on Workers Free. Check account limits and any plan charges.
-- An [OpenAI API project](https://platform.openai.com/) with billing or credits and access to [gpt-live-1.2](https://developers.openai.com/api/docs/models/gpt-live-1.2). The API project pays for audio. A ChatGPT subscription alone does not configure API billing.
+- An [OpenAI API project](https://platform.openai.com/) with billing or credits and access to [gpt-live-1.2](https://developers.openai.com/api/docs/models/gpt-live-1.2). The API project pays for live audio and, in the physics lab, simulation video. A ChatGPT subscription alone does not configure API billing.
 
 **Keep your key out of the game, the repository and chat.** Only the Cloudflare secret editor needs it. Never use a Worker supplied by a stranger. It controls the connection your microphone makes.
 
@@ -42,14 +42,25 @@ If the button is unavailable, fork the repository, then use **Workers & Pages �
 | `OPENAI_API_KEY` | Your dedicated OpenAI API credential, without quotes or a Bearer prefix |
 
 3. Save and deploy the settings. Clear your clipboard after pasting. See [Cloudflare Worker secrets](https://developers.cloudflare.com/workers/configuration/secrets/).
-4. Open the Worker address directly and sign in. **Gateway ready** confirms your identity and that a secret is configured. This does not make a paid request or validate your OpenAI balance. Open a supported app to supply an audio offer for a new session. Bookmark this URL for the emergency stop.
+4. Open the Worker address directly and sign in. **Gateway ready** confirms your identity and that a secret is configured. This does not make a paid request or validate your OpenAI balance. Open a supported app to supply a WebRTC offer for a new session. Bookmark this URL for the emergency stop.
+
+## Use the physics lab
+
+The [Phase Lab simulator](https://az9713.github.io/gpt-live-1.2-demo/physics/) and its recorded test are free. An older deployment for Projects 01 or 02 will decline the lab's video offer. If you just deployed the latest code and configured Access and both secrets above, start at step 3.
+
+1. Update the repository connected to the Worker. Review the upstream changes, then sync your fork. For an independent copy, update [the gateway files](./) and [the imported Academy module](../docs/academy/session.mjs) at their original paths. Preserve the Worker name, `METER` binding, migrations, Access policy and runtime secrets. Keep your credential out of source control.
+2. Deploy the updated branch to the same Worker in **Workers & Pages**. Check the deployment succeeded. Confirm a private window requires Access sign-in. Sign in as the owner at the Worker URL and check for **Gateway ready**.
+3. Open the lab in a current browser supporting WebRTC, canvas capture and H.264 encoding. Choose **Blind test** and **Connect lab partner**. Supply just the HTTPS address of your own Worker, select **1 min** and press **Prepare microphone**. The browser opens the microphone with its track muted. The simulation canvas will supply the video.
+4. Choose **Open approval window** and verify the address, **Phase Lab**, **Microphone and simulation video** and the $0.07 one-minute estimate. Cancel if anything looks unfamiliar. If you still see **Gateway ready** with no approval button, check the latest deployment and try reopening the popup from the lab.
+5. Approve and return to the lab. Wait for frames and the first answer. Ask a question aloud. Choose **Delay**, run the trial, then show **4 frames**. Only the rig is captured, including visible annotations. The client never requests desktop or camera access. **Mute** silences your microphone while video and billing continue.
+6. Select **End call** and check usage. If the slot remains reserved and you want another turn immediately, open the Worker directly and choose **End previous session**. See the [experiment and API guide](../projects/physics/) for the limits of visual sampling.
 
 ## Use The Human Academy
 
 Already have a Worker for Avadhāna? The first release knows only project `avadhana`. If the approval window just says **Gateway ready**, confirm you have the new version.
 
 1. Update the repository connected to your Worker. For a fork, review the upstream changes and use **Sync fork**. If your deployment created an independent copy, bring in the new [gateway files](./) and [Academy session module](../docs/academy/session.mjs) at their original paths. The Worker imports that module at build time. Keep your Worker name, existing `METER` binding and migration history. Never copy secrets into the repository.
-2. Deploy the updated branch in **Workers & Pages**. Confirm the latest deployment succeeded and check Access and both runtime secrets. You can keep the same Worker URL. The two applications share one active slot and daily allowance.
+2. Deploy the updated branch in **Workers & Pages**. Confirm the latest deployment succeeded and check Access and both runtime secrets. You can keep the same Worker URL. All three applications share one active slot and daily allowance.
 3. Open [The Human Academy](https://az9713.github.io/gpt-live-1.2-demo/academy/) in the same browser. Play the sample or preview the request for free. For a live test choose **1 min**, select **Start live session**, enter your own Worker address and prepare the microphone.
 4. Choose **Open approval window**. Check that it says **The Human Academy**. Expand **Session instructions** and verify the brief, level, approach, timing and cost. If anything is unexpected, cancel. Your prompt is sent to your Worker on approval and then to OpenAI. Keep credentials and sensitive details out of it.
 5. Approve and return to the studio. Open **Inspect API**, interrupt the coach and ask for a hint. End the call and review the usage report. The [Academy walkthrough](../projects/academy/README.md) explains what each event tells you.
@@ -78,7 +89,7 @@ Already have a Worker for Avadhāna? The first release knows only project `avadh
 | An orchestra of distractions | 240 s | $0.200 |
 | The gathering | 420 s | $0.350 |
 
-The gateway admits one call at a time across projects. Each approval reserves the chosen seconds plus 30 seconds of margin against **6,000 seconds per UTC day** per deployment, equivalent to $5 of time at this price. Example — even if you stop a 60-second round after 15 seconds, 90 seconds stay reserved. This avoids trusting browser-reported usage. A definite upstream 4xx rejection releases the reservation. Unknown outcomes retain it. Midnight UTC resets the daily counter for new reservations. The local Python edition uses its own separate ledger.
+The gateway admits one call at a time across projects. It reserves the selected duration plus 30 seconds of margin against **6,000 audio-equivalent seconds per UTC day** per deployment. This is a $5 allowance at the listed rates. The [video rate](https://developers.openai.com/api/docs/pricing) of $0.07/min means a physics session uses 1.4 times the reservation. A one-minute call reserves 90 units for audio or 126 for video, even if you end it after 15 seconds. The cutoff still uses your selected duration. This avoids trusting browser-reported usage. A definite upstream 4xx rejection releases the reservation. Unknown outcomes retain it. Midnight UTC resets the daily counter for new reservations. Each local runner uses a separate ledger.
 
 **This is an admission limit, not a guaranteed dollar cap.** A browser timer and an independent Durable Object alarm request closure. Alarms can be late, remote calls can fail and prices can change. Another Worker or another application has separate usage. Never assume that closing a tab proves billing ended.
 
@@ -98,7 +109,7 @@ The gateway admits one call at a time across projects. Each approval reserves th
 ## Privacy, maintenance and removal
 
 - The Pages app and Worker exchange WebRTC connection descriptions using exact window and origin checks. An offer can contain network information. The Worker uses its own authenticated origin for the paid request. No Access cookie or API credential is sent to Pages. Origin checks cover the whole `az9713.github.io` origin, so check the game path before approving. Never accept a surprise approval.
-- Microphone and coach audio flow between your browser and OpenAI. The game sees captions and sends game instructions and review checks. The Worker may receive recent audio and transcripts when it briefly attaches to close a call. It discards them. The meter stores the UTC day, reserved time, active session ID and deadline. Application recording and Worker observability are disabled. Cloudflare Access and OpenAI have their own service logs and [OpenAI data controls](https://developers.openai.com/api/docs/guides/your-data).
+- Microphone and coach audio flow between your browser and OpenAI. The physics lab adds a one-way H.264 video track from its apparatus canvas. The game sees captions and sends game instructions and review checks. The Worker may receive recent audio and transcripts when it briefly attaches to close a call. It discards them. The meter stores the UTC day, reserved time, active session ID and deadline. Application recording and Worker observability are disabled. Cloudflare Access and OpenAI have their own service logs and [OpenAI data controls](https://developers.openai.com/api/docs/guides/your-data).
 - A Worker secret is accessible to its deployed code. Protect your Cloudflare and source accounts. Review updates before merging into a branch connected to automatic deployment. Readers deploy their own copy. New project support requires updating that copy.
 - Remove the saved address through **Voice & privacy → Forget gateway address**. This only clears the browser preference. To retire the gateway, stop any call, revoke the dedicated OpenAI key, remove the Worker and clean up its Access application and connected build configuration.
 

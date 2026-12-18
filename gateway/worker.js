@@ -89,7 +89,7 @@ hr{margin:25px 0;border:0;border-top:1px solid #33545d}#status{color:#ffce92}str
 <main><small>PERSONAL GATEWAY / GPT-LIVE 1.2</small>
 <h1 id="title">Gateway ready</h1>
 <p id="details">Signed in as the owner. Copy this window’s address into the app. If you came from the app and no round appears, close this tab and open the gateway again.</p>
-<section hidden id="round"><details hidden id="practice"><summary>Session instructions</summary><p id="prompt"></p></details><p>Audio only. OpenAI processes your voice. No camera or external tools. The clock includes pauses. Setup can cost 15 seconds even if the call fails.</p>
+<section hidden id="round"><details hidden id="practice"><summary>Session instructions</summary><p id="prompt"></p></details><p id="media">Audio only. OpenAI processes your voice. No camera or external tools. The clock includes pauses. Setup can cost 15 seconds even if the call fails.</p>
 <p>Approve only a round you just requested from the app at <strong>${site}</strong>.</p>
 <button id="approve">Approve paid round</button> <button id="cancel">Cancel</button></section>
 <p id="status" role="status"></p>
@@ -111,13 +111,15 @@ window.addEventListener("message", e => {
       ![60,p.limits[input.level]].includes(input.seconds)) return;
   offer = input;
   el("title").textContent = p.label;
-  if(input.project==="academy"){
+  const video = input.project==="physics";
+  if(video) el("media").textContent = "Microphone and simulation video go to OpenAI. No webcam or desktop capture. Setup can cost 15 seconds even if the connection fails.";
+  else if(input.project==="academy"){
     if(!offer.brief || typeof offer.brief.prompt !== "string") return;
     el("practice").hidden = false;
     el("prompt").textContent = offer.brief.depth + " · " + offer.brief.eagerness + " eagerness · " + offer.brief.prompt;
   } else el("title").textContent += " · level " + (offer.level+1);
   el("details").textContent = p.coaches[offer.coach] + " · " + offer.seconds +
-    " seconds at $0.05/min. Estimated $" + (offer.seconds/1200).toFixed(3) + " from your OpenAI project.";
+    " seconds at $" + (video?"0.07":"0.05") + "/min. Estimated $" + (offer.seconds*(video?0.07:0.05)/60).toFixed(3) + " from your OpenAI project.";
   el("round").hidden = false;
 });
 async function action(start) {

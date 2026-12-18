@@ -2,6 +2,7 @@
 
 | ID | Experiment | Play | Read |
 | --- | --- | --- | --- |
+| 03 | Phase Lab · inverted pendulum with live visual reasoning | [Lab](https://az9713.github.io/gpt-live-1.2-demo/physics/) | [Experiments, physics and API](physics/) · [Worker upgrade](../gateway/README.md#use-the-physics-lab) |
 | 02 | The Human Academy · one voice session with a programmable role | [Studio](https://az9713.github.io/gpt-live-1.2-demo/academy/) | [Setup and API guide](academy/) · [Exercises](academy/EXERCISES.md) |
 | 01 | Avadhāna · memory, invention and interrupted verse | [Browser edition](https://az9713.github.io/gpt-live-1.2-demo/avadhana/) | [Setup](avadhana/) · [The art](avadhana/AVADHANA.md) · [API](avadhana/GPT-LIVE.md) |
 

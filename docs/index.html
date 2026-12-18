@@ -25,13 +25,19 @@ img {display:block;width:100%} nav {justify-content:start;margin:24px 0;font-siz
 .play:hover {background:#ffdbaf;color:#241404}
 @media(max-width:690px){article{grid-template-columns:1fr}img{max-height:250px}main{padding:14px 0}}
 .academy {background:linear-gradient(120deg,#1d1c21,#2e211f);border-color:#574239}.academy h2{color:#ffa67e}.academy .play{background:#ffa67e}.academy img{max-height:170px}
+.physics{background:linear-gradient(120deg,#101e2d,#0b131c);border-color:#33475d}.physics h2{color:#73dfff}.physics .play{background:#73dfff}.physics img{border:1px solid #33475d;border-radius:10px;max-height:none}
 </style>
 </head>
 <body>
 <header><strong>GPT-Live 1.2 demos</strong><a href="https://github.com/az9713/gpt-live-1.2-demo">Source on GitHub ↗</a></header>
 <main>
 <h1>The project collection</h1>
-<p>Try a voice experiment in your browser, then explore the code that turns it into a conversation with GPT-Live 1.2.</p>
+<p>Explore how GPT-Live 1.2 sees, listens and speaks. Try the free browser experiments and inspect the code behind each conversation.</p>
+<article class="physics"><div><small>03 &nbsp; / &nbsp; Interactive physics</small><h2>Phase Lab</h2>
+<p>Catch an inverted pendulum, delay the feedback or shake the pivot. Let GPT-Live watch the apparatus, then put its prediction to the test.</p>
+<nav><a href="./physics/" class="play">Open the lab →</a><a href="https://github.com/az9713/gpt-live-1.2-demo/tree/main/projects/physics">Equations and API</a></nav>
+<p>Three free experiments · Recorded vision test · Optional live video</p></div>
+<a href="./physics/" aria-label="Open Phase Lab"><img src="./physics/preview.png" alt="Cart, pendulum and interactive controls"></a></article>
 <article class="academy"><div><small>02 &nbsp; / &nbsp; GPT-Live 1.2 studio</small><h2>The Human Academy</h2>
 <p>Hear a 14-second oral exam. Change the prompt to turn the examiner into a debate opponent, acting coach or a partner of your own design.</p>
 <nav><a href="./academy/" class="play">Open the studio →</a><a href="https://github.com/az9713/gpt-live-1.2-demo/tree/main/projects/academy">Explore the API</a></nav>

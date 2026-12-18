@@ -2,7 +2,7 @@ import { sessionBody, validateOffer } from "./projects.js";
 
 const live = "https://api.openai.com/v1/live/sessions";
 const DAY = 86400000;
-const DAILY = 6000; // conservative UTC-day allowance in seconds, not a billing guarantee
+const DAILY = 6000; // conservative UTC-day allowance in audio-equivalent seconds
 const GRACE = 30;
 const json = (message, status) => Response.json({ message }, { status });
 
@@ -60,7 +60,7 @@ export class PersonalMeter {
           );
     }
     const offer = validateOffer(await req.json());
-    if (!offer) return json("Unsupported round or audio offer.", 400);
+    if (!offer) return json("Unsupported round or media offer.", 400);
     const state = (await this.db.get("meter")) || {};
     if (state.call)
       return json(
@@ -70,7 +70,10 @@ export class PersonalMeter {
     const now = Date.now(),
       day = Math.floor(now / DAY);
     const used = day === state.day ? state.used : 0;
-    const reserve = offer.seconds + GRACE;
+    // Reserve against the audio-equivalent allowance at the full video rate.
+    const reserve = Math.ceil(
+      ((offer.seconds + GRACE) * (offer.project === "physics" ? 7 : 5)) / 5,
+    );
     if (used + reserve > DAILY)
       return json(
         "Daily gateway allowance reached. Resets at midnight UTC.",

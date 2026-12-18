@@ -1,0 +1,190 @@
+<!doctype html>
+<html lang="en" data-runner="cloud">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <meta name="theme-color" content="#070c12" />
+    <title>Inverted pendulum · Phase Lab</title>
+    <link rel="icon" href="mark.svg" />
+    <link rel="stylesheet" href="style.css" />
+    <script src="app.js" type="module"></script>
+  </head>
+  <body>
+    <header>
+      <div class="wrap row">
+        <div class="brand">
+          <img src="mark.svg" width="36" height="36" alt="" />Phase Lab<span
+            >03</span
+          >
+        </div>
+        <nav>
+          <button data-go="guide" aria-label="Lab guide" data-icon="book">
+            Lab guide</button
+          ><button data-go="api" aria-label="API inspector" data-icon="code">
+            API inspector</button
+          ><button data-go="connect" class="connect" data-icon="wave">
+            GPT-Live 1.2
+          </button>
+        </nav>
+      </div>
+    </header>
+    <main class="wrap">
+      <div class="headline row">
+        <h1>Inverted pendulum</h1>
+        <div class="tabs" aria-label="Select experiment">
+          <button data-go="mode" data-id="0"><span>01</span>Balance</button>
+          <button data-go="mode" data-id="1"><span>02</span>Delay</button>
+          <button data-go="mode" data-id="2"><span>03</span>Kapitza</button>
+        </div>
+      </div>
+      <div class="workspace">
+        <div class="bench">
+          <section class="scope">
+            <div class="row cap">
+              <span class="status" id="status" role="status">Ready</span>
+              <div class="tools">
+                <button
+                  data-go="sheet"
+                  id="sheet"
+                  title="Show four frames from this trial"
+                  disabled
+                >
+                  4 frames</button
+                ><button
+                  data-go="blind"
+                  id="blind"
+                  title="Hide the numbers on the shared apparatus"
+                  data-icon="eye"
+                >
+                  Blind test
+                </button>
+                <button
+                  data-go="zoom"
+                  data-icon="expand"
+                  title="Expand apparatus"
+                  aria-label="Expand apparatus"
+                ></button>
+              </div>
+            </div>
+            <div class="sending" id="sending" hidden>
+              <span id="sendingLabel">Sharing rig</span
+              ><button data-go="end" class="stop">End call</button>
+            </div>
+            <canvas
+              id="rig"
+              width="1200"
+              height="650"
+              aria-label="Interactive inverted pendulum. Drag the orange bob before release to change tilt."
+            ></canvas>
+            <div class="row transport">
+              <div class="tools">
+                <button data-go="play" class="primary" id="play">Run</button>
+                <button
+                  data-go="reset"
+                  data-icon="reset"
+                  aria-label="Reset experiment"
+                  title="Reset (R)"
+                ></button>
+                <button
+                  data-go="step"
+                  id="step"
+                  data-icon="step"
+                  aria-label="Advance one frame"
+                  title="Advance 1/60 second"
+                ></button>
+                <select id="speed" aria-label="Playback speed">
+                  <option value="0.1">0.1×</option>
+                  <option value="0.25">0.25×</option>
+                  <option value="0.5">0.5×</option>
+                  <option value="1" selected>1×</option>
+                </select>
+              </div>
+              <div id="pushes" class="tools">
+                <small>Push cart</small
+                ><button
+                  data-push="-1"
+                  aria-label="Push left"
+                  data-icon="left"
+                ></button
+                ><button
+                  data-push="1"
+                  aria-label="Push right"
+                  data-icon="right"
+                ></button>
+              </div>
+              <span id="criteria" hidden></span>
+            </div>
+          </section>
+          <section class="traces">
+            <div class="row">
+              <div class="pills">
+                <button data-go="graph" data-id="0">Time series</button
+                ><button data-go="graph" data-id="1">Phase space</button>
+              </div>
+              <div class="tools">
+                <button data-go="pin" id="pin" data-icon="pin">Pin run</button
+                ><button
+                  data-go="csv"
+                  id="csv"
+                  title="Download CSV"
+                  data-icon="down"
+                  aria-label="Download CSV"
+                ></button>
+              </div>
+            </div>
+            <div class="metrics">
+              <div><span>Angle</span><b id="theta"></b></div>
+              <div><span>Angular velocity</span><b id="omega"></b></div>
+              <div><span id="xName">Cart position</span><b id="pos"></b></div>
+              <div><span id="fName">Net input</span><b id="netForce"></b></div>
+            </div>
+            <canvas
+              id="chart"
+              width="1024"
+              height="190"
+              aria-label="Recorded trajectory"
+            ></canvas>
+            <div class="sub" id="legend"></div>
+          </section>
+        </div>
+        <div class="side">
+          <section id="controls">
+            <div class="row">
+              <h2 data-icon="sliders">Controls</h2>
+              <button data-go="defaults" class="link">Defaults</button>
+            </div>
+            <div id="fields"></div>
+            <div class="tip">
+              <b id="question"></b>
+              <p id="tip"></p>
+            </div>
+          </section>
+          <section id="assistant">
+            <div class="row">
+              <h2 data-icon="wave">GPT-Live 1.2</h2>
+              <span class="tag" id="visionState">Vision</span>
+            </div>
+            <div id="partner"></div>
+          </section>
+        </div>
+      </div>
+      <footer class="row">
+        <span>Point mass · Nonlinear dynamics · RK4 at 1,200 Hz</span
+        ><a
+          href="https://github.com/az9713/gpt-live-1.2-demo/tree/main/projects/physics"
+          rel="noopener"
+          target="_blank"
+          >Equations &amp; API guide ↗</a
+        >
+      </footer>
+    </main>
+    <dialog id="modal" aria-labelledby="title">
+      <div class="row">
+        <h2 id="title"></h2>
+        <button data-go="close" data-icon="x" aria-label="Close"></button>
+      </div>
+      <div id="body"></div>
+    </dialog>
+    <div id="toast" role="status"></div>
+  </body>
+</html>
