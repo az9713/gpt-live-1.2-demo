@@ -22,6 +22,17 @@ VIDEO = PEER.replace(
    document.body.append(el);
  };
  pc.ondatachannel =""",
+).replace(
+    "events.push(msg);",
+    """events.push(msg);
+     if (msg.type === 'session.instructions.append' && msg.content.includes('one step at a time')) {
+       const tone = audio.createOscillator();
+       tone.connect(dest);
+       tone.start();
+       tone.stop(audio.currentTime + 0.4);
+       dc.send(JSON.stringify({type:'session.output_transcript.delta',delta:'Press Run to begin.'}));
+       return;
+     }""",
 )
 
 
@@ -39,18 +50,28 @@ def run(p, online=False):
     context.on("page", lambda t: t.on("pageerror", lambda err: errors.append(str(err))))
     peer = context.new_page()
 
+    local = "http://127.0.0.1:8803"
+
     def route(r):
         req = r.request
-        if req.url.startswith(SITE):
-            if online:
+        loopback = req.url.startswith(local + "/")
+        if req.url.startswith(SITE) or (loopback and req.method == "GET"):
+            if online and not loopback:
                 return r.continue_()
             path = (
                 ROOT
                 / "docs"
-                / urlparse(req.url).path.removeprefix("/gpt-live-1.2-demo/")
+                / urlparse(req.url).path.removeprefix("/gpt-live-1.2-demo/").lstrip("/")
             )
             if path.is_dir():
                 path = path / "index.html"
+            if loopback and path.name == "index.html":
+                return r.fulfill(
+                    body=path.read_text(encoding="utf-8").replace(
+                        'data-runner="cloud"', 'data-runner="local"'
+                    ),
+                    content_type="text/html; charset=utf-8",
+                )
             return r.fulfill(
                 path=path,
                 content_type={
@@ -66,9 +87,9 @@ def run(p, online=False):
             )
         if req.url == WORKER + "/":
             return r.fulfill(**APPROVAL)
-        if req.url == WORKER + "/start":
+        if req.url in {WORKER + "/start", local + "/start"}:
             assert (
-                req.headers["origin"] == WORKER
+                req.headers["origin"] == (local if loopback else WORKER)
                 and req.headers["x-live-approval"] == "1"
             )
             body = req.post_data_json
@@ -87,6 +108,15 @@ def run(p, online=False):
     t = context.new_page()
 
     t.add_init_script("""
+    const RTC=window.RTCPeerConnection;
+    window.RTCPeerConnection=class extends RTC {
+      constructor(...args){ super(...args); window.labPeer=this; }
+    };
+    const play=HTMLMediaElement.prototype.play;
+    HTMLMediaElement.prototype.play=function(...args){
+      if(this.srcObject instanceof MediaStream)window.labAudio=this;
+      return play.apply(this,args);
+    };
     const request=navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices);
     window.mics=[];window.sent=[];
     navigator.mediaDevices.getUserMedia=opts=>{
@@ -105,6 +135,21 @@ def run(p, online=False):
 
     def tap(a):
         t.locator('[data-go="' + a + '"]:visible').last.click()
+
+    def guide_me():
+        expect(t.locator("#visionState")).to_contain_text("On air")
+        button = t.get_by_role("button", name="Guide me", exact=True)
+        expect(button).to_be_enabled()
+        button.click()
+        expect(t.locator("#caption")).to_have_text("Press Run to begin.")
+        assert peer.evaluate(
+            "events.at(-1).type==='session.instructions.append' && events.at(-1).content.includes('one step at a time')"
+        )
+        t.wait_for_function("""async () => {
+          if (!window.labAudio || labAudio.paused || labAudio.muted || !labAudio.currentTime) return false;
+          const report=await labPeer.getStats();
+          return [...report.values()].some(s=>s.type==='inbound-rtp' && s.kind==='audio' && s.totalAudioEnergy>0);
+        }""")
 
     def mode(i):
         t.locator(f'[data-go="mode"][data-id="{i}"]').click()
@@ -163,6 +208,7 @@ def run(p, online=False):
         "#media"
     ) and "$0.07" in popup.inner_text("#details")
     assert not calls and t.evaluate("sent.length===0")
+    expect(t.get_by_role("button", name="Guide me", exact=True)).to_have_count(0)
     popup.click("#approve")
     expect(t.locator("#stream")).to_contain_text("frames sent")
     peer.wait_for_function("window.testVideo?.videoWidth>0")
@@ -172,6 +218,10 @@ def run(p, online=False):
     )
     assert peer.evaluate(
         "events.length===1 && events[0].content.includes('Which side') && !events[0].content.includes('°')"
+    )
+    guide_me()
+    print(
+        "Pages popup approval, On air, Guide me instruction, caption and test audio passed."
     )
     mode(1)
     tap("play")
@@ -186,6 +236,45 @@ def run(p, online=False):
     expect(t.locator("#partner")).to_contain_text("15 s")
     assert t.evaluate("sent[0].track.readyState==='ended'")
     assert not errors and len(calls) == 1, errors
+    if not online:
+        # Use only intercepted requests, even if the real loopback server is running.
+        peer.reload()
+        for interrupt in [False, True]:
+            t.goto(local + "/physics/")
+            if interrupt:
+                t.evaluate("""()=>{
+                  const observer=new MutationObserver(()=>{
+                    if(document.querySelector('#msg')?.textContent.includes('Connecting to OpenAI')){
+                      observer.disconnect();
+                      Object.defineProperty(document,'hidden',{value:true});
+                      document.dispatchEvent(new Event('visibilitychange'));
+                    }
+                  });
+                  observer.observe(document,{subtree:true,childList:true});
+                }""")
+            tap("connect")
+            tap("prepare")
+            expect(t.locator("#pop")).to_have_text("Approve paid round · $0.07")
+            assert len(calls) == (2 if interrupt else 1)
+            tap("approve")
+            assert len(context.pages) == 2
+            if interrupt:
+                expect(t.locator("#partner")).to_contain_text(
+                    "hidden during connection"
+                )
+                tap("api")
+                expect(t.locator("#packets")).to_contain_text("tab.hidden")
+                tap("close")
+            else:
+                expect(t.locator("#stream")).to_contain_text("frames sent")
+                guide_me()
+                tap("end")
+                expect(t.locator("#partner")).to_contain_text("15 s")
+                peer.reload()
+        assert not errors and len(calls) == 3, errors
+        print(
+            "Local same-tab approval, On air, Guide me and hidden-tab diagnosis passed."
+        )
     print(
         "Physics passed free trials, recording, exports, mobile layout, denied mic, approval, WebRTC canvas video, visual prompts and shutdown."
     )

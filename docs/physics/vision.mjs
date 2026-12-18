@@ -79,12 +79,19 @@ export function partner({ modal, toast, pose, icon, mode, blind, sheet }) {
     updateInspector();
   }
   function idle(note = "") {
-    label.textContent = "Vision";
+    label.textContent = note ? "Offline" : "Vision";
     panel.innerHTML =
-      "<p>Let GPT-Live watch the rig, predict a fall and explain how to catch it.</p>" +
+      "<p>Connect to share the rig with GPT-Live. When you see <strong>On air</strong>, choose <strong>Guide me</strong> for spoken instructions.</p>" +
       btn("connect", icon("wave") + "Connect lab partner", "primary") +
       btn("sample", icon("play") + "Hear a real vision test", "link") +
-      (note ? '<div class="sub" role="status">' + html(note) + "</div>" : "");
+      (note
+        ? '<div class="outcome" role="status">' + html(note) + "</div>"
+        : "");
+    if (runner === "local" && note.includes("Previous call still reserved"))
+      panel.insertAdjacentHTML(
+        "beforeend",
+        '<a href="/approve" target="_blank" rel="noopener">Open local gateway to end previous session</a>',
+      );
   }
   function open() {
     if (v) {
@@ -101,7 +108,7 @@ export function partner({ modal, toast, pose, icon, mode, blind, sheet }) {
       "Connect GPT-Live 1.2",
       "<p>Share a live view of the simulation and speak to an AI physicist. Only the rig canvas and your microphone are transmitted. No camera, screen sharing or external tools.</p>" +
         (runner === "local"
-          ? "<p>Approve this session in your local gateway window.</p>"
+          ? "<p>After allowing the microphone, approve the price here in the lab. Stay on this tab until you end the call.</p>"
           : '<p>Use a Worker you control with the Project 03 update. <a href="https://github.com/az9713/gpt-live-1.2-demo/tree/main/gateway#use-the-physics-lab" target="_blank" rel="noopener">Setup or upgrade ↗</a></p><label>Your Worker address<input id="origin" value="' +
             html(origin) +
             '" placeholder="https://name.account.workers.dev" autocomplete="off" spellcheck="false"></label><label><input id="remember" type="checkbox" ' +
@@ -154,6 +161,7 @@ export function partner({ modal, toast, pose, icon, mode, blind, sheet }) {
       trace,
     }));
     label.textContent = "Setup";
+    trace("microphone.requested", "out");
     panel.innerHTML =
       '<p id="msg">Allow your microphone. Video starts after approval.</p><div class="tools"><button data-go="approve" id="pop" class="primary" hidden>Open approval window ↗</button>' +
       btn("end", "Cancel") +
@@ -178,11 +186,18 @@ export function partner({ modal, toast, pose, icon, mode, blind, sheet }) {
           "</p></details>",
       );
   }
-  function end() {
+  function end(reason = "") {
     if (!v) return;
     const current = v;
+    if (current.closed) return;
+    if (reason) failed = reason;
     if (current.started === undefined) {
-      finish(failed || "Cancelled before connection.");
+      finish(
+        failed ||
+          (current.submitting
+            ? "Stopped during approval. Setup may have been billed. Check OpenAI usage."
+            : "Cancelled before connection."),
+      );
       current.close();
       return;
     }
@@ -205,7 +220,7 @@ export function partner({ modal, toast, pose, icon, mode, blind, sheet }) {
       seconds,
       Math.max(0, (performance.now() - current.started) / 1000),
     );
-    label.textContent = Math.ceil(seconds - elapsed) + " s left";
+    label.textContent = "On air · " + Math.ceil(seconds - elapsed) + " s";
     $("sendingLabel").textContent = "Sharing rig · " + label.textContent;
     try {
       const data = await current.videoSender.getStats();
@@ -217,6 +232,8 @@ export function partner({ modal, toast, pose, icon, mode, blind, sheet }) {
             bytes: r.bytesSent || 0,
           };
       });
+      const guide = panel.querySelector('[data-go="guideMe"]');
+      if (guide) guide.disabled = !stats?.frames;
       $("stream").textContent =
         (stats?.frames ? stats.frames + " frames sent" : "Starting video") +
         " · " +
@@ -243,27 +260,46 @@ export function partner({ modal, toast, pose, icon, mode, blind, sheet }) {
     if (v !== current) return;
     switch (e.kind) {
       case "prepared":
-        $("msg").textContent = "Mic muted. Verify the address: " + v.origin;
+        trace("microphone.ready", "in");
+        if (current.local) {
+          $("msg").textContent =
+            "Microphone muted. Approve " +
+            seconds +
+            " seconds of microphone audio and rig video with OpenAI. Estimated " +
+            cost(seconds) +
+            ".";
+          $("pop").textContent = "Approve paid round · " + cost(seconds);
+        } else
+          $("msg").textContent = "Mic muted. Verify the address: " + v.origin;
         $("pop").hidden = false;
+        panel.scrollIntoView({ block: "nearest" });
         break;
       case "approving":
         $("pop").hidden = true;
-        $("msg").textContent = "Approve in the new window and return here.";
+        trace(current.local ? "approval.submitted" : "approval.opened", "out");
+        $("msg").textContent = current.local
+          ? "Starting paid call. Keep this tab visible…"
+          : "Approve in the new window and return here.";
         break;
       case "approved":
-        $("msg").textContent = "Connecting to OpenAI…";
+        trace("gateway.answer", "in");
+        label.textContent = "Connecting";
+        $("msg").textContent = "Connecting to OpenAI… Keep this tab visible.";
         break;
       case "ready":
         $("sending").hidden = false;
         document.querySelector(".connect").innerHTML = icon("wave") + "On air";
         panel.innerHTML =
           '<p id="stream" class="sub"></p><div id="caption" aria-live="polite">Waiting for canvas video…</div><div class="tools">' +
+          btn("guideMe", "Guide me", "primary") +
           btn("probe", "Read pose") +
           btn("explain", "Explain motion") +
           btn("mute", "Mute") +
           btn("end", "End call", "stop") +
           "</div>" +
           btn("api", "Inspect API & frames", "link");
+        panel.querySelector('[data-go="guideMe"]').disabled = true;
+        panel.scrollIntoView({ block: "nearest" });
         timer = setInterval(() => statsTick(current), 500);
         statsTick(current);
         alarm = setTimeout(() => {
@@ -288,12 +324,16 @@ export function partner({ modal, toast, pose, icon, mode, blind, sheet }) {
           );
         break;
       case "problem":
+        trace("connection.error", "in");
         failed = e.message;
         end();
         break;
       case "end":
         finish(
-          failed +
+          (failed ||
+            (!current.ready
+              ? "The call ended before GPT-Live was ready."
+              : "Call ended.")) +
             " " +
             (e.state === "confirmed"
               ? e.seconds + " s · up to " + cost(e.seconds) + " estimated."
@@ -319,10 +359,17 @@ export function partner({ modal, toast, pose, icon, mode, blind, sheet }) {
       case "prepare":
         return start();
       case "approve":
-        v?.open();
+        if (v?.local) v.approveLocalLab();
+        else v?.open();
         break;
       case "end":
         end();
+        break;
+      case "guideMe":
+        clearTimeout(wait);
+        ask(
+          "Speak now. Guide me through this pendulum lab one step at a time. Briefly describe what you see. Give one action using Run, Pause, Reset or the Balance, Delay and Kapitza tabs, then wait for me. Explain changes using visible evidence.",
+        );
         break;
       case "probe":
         clearTimeout(wait);
@@ -374,11 +421,18 @@ export function partner({ modal, toast, pose, icon, mode, blind, sheet }) {
         break;
     }
   }
-  window.addEventListener("pagehide", end);
+  window.addEventListener("pagehide", () => end("The lab page closed."));
   document.addEventListener("visibilitychange", () => {
     if (document.hidden) {
       $("recording")?.pause();
-      if (v && !v.preparing) end();
+      if (v && !v.preparing && !v.closed) {
+        trace("tab.hidden", "out");
+        end(
+          v.ready
+            ? "Call ended when the lab tab was hidden."
+            : "The lab tab was hidden during connection. Keep it visible until you hear GPT-Live. Setup may have been billed.",
+        );
+      }
     } else if (v?.ready && !v.closed) v.mute(muted);
   });
   idle();

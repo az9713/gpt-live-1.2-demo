@@ -36,6 +36,8 @@ For a pole starting at rest and leaning left, the cart needs sufficiently negati
 
 </details>
 
+**Get spoken instructions on GitHub Pages.** Select **Connect lab partner**, enter your personal Worker address and choose **Prepare microphone**. Allow the microphone, then choose **Open approval window**. Check the price and approve the call in your Worker. Return to the lab and keep the tab visible. **Guide me** appears in the GPT-Live panel when the call is **On air** and becomes available once video frames are flowing. Press it for one instruction at a time. If playback is blocked, choose **Tap to hear GPT-Live**. Select **End call** when finished.
+
 **Run a new blind trial.** Pick **Blind test** before connecting. It generates a fresh balance pose with an absolute tilt of 12°–27°. The control panel and graph remain visible to you outside the video. Start a one-minute call using the [personal gateway instructions](../../gateway/README.md#use-the-physics-lab) or local runner below. Wait for the opening answer before touching the controls. Choose **Read pose** to ask again. For independent trials, avoid revealing the answer in speech.
 
 **Test motion.** Run **Delay** at 0.25×. Ask the model to distinguish an instantaneous tilt from a change in tilt. Select **4 frames** to pause and replace the shared view with a time-stamped sequence. It samples the start, approximately one third and two thirds of the run capped at 0.30 s and 0.85 s respectively, and the latest recorded state. This favors the initial transient. Check timestamps before inferring speed. During a live call the lab asks for a comparison automatically. Return with **Back to rig**.
@@ -45,7 +47,7 @@ In a live test at 120 ms, the model recognized a growing lean ending to the left
 ## What GPT-Live receives
 
 1. [The WebRTC adapter](../../docs/shared/gateway.js) requests microphone audio with `video: false`. The muted microphone and a send-only video transceiver appear in the offer. The browser selects H.264. No webcam or display capture permission is requested.
-2. The separate approval window identifies the project, media and estimated charge. The [gateway registry](../../gateway/projects.js) checks the offered media and duration. The server creates a `gpt-live-1.2` session with `store: false`, the lab instructions and the SDP offer at `POST /v1/live/sessions`. Only the answer SDP and remaining time return from a successful start. The API key stays on the server.
+2. GitHub Pages uses a separate Worker window to confirm the project, media and estimated charge. The local lab asks for approval in the same tab. The [gateway registry](../../gateway/projects.js) checks the offered media and duration. The server creates a `gpt-live-1.2` session with `store: false`, the lab instructions and the SDP offer at `POST /v1/live/sessions`. Only the answer SDP and remaining time return from a successful start. The API key stays on the server.
 3. After approval and the remote answer, the browser uses `rig.captureStream(15)` and attaches that video track. Only the 1200 × 650 apparatus canvas is shared. Normal mode includes visible angle and time labels. Blind mode hides those labels. The plots, controls, raw solver state and page contents stay outside the video. Your voice can of course reveal details.
 4. [The partner module](../../docs/physics/vision.mjs) waits for `session.started` and outbound frames. It uses `session.instructions.append` to ask visual questions, plays incoming speech and renders `session.output_transcript.delta` captions. **API inspector** shows event names and browser video statistics. Encoded frames measure the sender’s work. They cannot tell you which frames informed an answer. GPT-Live samples video and can miss fast motion. A 16 Hz drive is already too fast to resolve at 15 fps in real time. Use the solver’s data for measurements.
 5. **End call** stops local tracks and sends `session.close`. The interface reports usage from `session.closed` when available. The gateway also schedules an independent cutoff. Keep the active tab open. Pausing the simulation or muting leaves the session running. The app does not save live recordings. Review [OpenAI data controls](https://developers.openai.com/api/docs/guides/your-data) for service retention.
@@ -99,6 +101,13 @@ node projects/academy/serve.mjs --physics
 
 Open [the local lab](http://127.0.0.1:8803/physics/). Without credentials the free simulation and recorded example still work. To enable live calls, set `OPENAI_API_KEY` in an ignored `projects/physics/.env` file and restart. Alternatively pass an existing private file as `node projects/academy/serve.mjs --physics path/to/private/.env`. Keep that file outside the public assets. The local runner binds to loopback only. For a phone use the HTTPS Pages link and your personal Worker.
 
+### Your first local call
+
+1. Choose **Connect lab partner**, select one minute, then **Prepare microphone** and allow the browser to access your microphone. This step is free.
+2. Review the amount and click **Approve paid round** in the same tab. Keep the lab visible. GitHub Pages still uses your separate Worker approval window.
+3. Look for **On air** beside GPT-Live 1.2. When the frame counter starts, press **Guide me** for spoken instructions. If playback is blocked, press **Tap to hear GPT-Live**. Captions appear in the same panel.
+4. Press **End call** when finished. Hiding the tab also ends the call. If you see **Usage unconfirmed**, inspect the events under **API inspector** and check OpenAI usage before retrying. A start can cost money even if no speech arrived.
+
 ## Verify without an API charge
 
 ```sh
@@ -108,4 +117,4 @@ python -m playwright install chromium
 python projects/physics/test_browser.py
 ```
 
-The Node tests exercise symmetry, momentum balance, step halving, trial outcomes, media validation and the video reservation. The Chromium test uses a synthetic microphone, an intercepted approval route and a second WebRTC peer that decodes canvas video. Add `--published` to load the public Pages build while keeping the simulated gateway. These tests never submit a paid request.
+The Node tests exercise symmetry, momentum balance, step halving, trial outcomes, media validation and the video reservation. The Chromium test uses a synthetic microphone, an intercepted approval route and a second WebRTC peer that decodes canvas video. The **Guide me** test checks the outgoing instruction and a matching caption, then verifies playback and incoming audio energy from a synthetic tone. Add `--published` to load the public Pages build while keeping the simulated gateway. These tests never submit a paid request.

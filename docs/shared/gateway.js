@@ -165,6 +165,52 @@ export class GatewayLive {
     this.offer = null;
   }
 
+  // Only the loopback lab shares an origin with its approval endpoint.
+  // The public app always uses the separate owner-authenticated window.
+  async approveLocalLab() {
+    if (
+      !this.local ||
+      this.options.project !== "physics" ||
+      this.closed ||
+      !this.offer ||
+      this.submitting ||
+      document.hidden
+    )
+      return;
+    this.submitting = true;
+    this.preparing = false;
+    clearTimeout(this.timeout);
+    this.notify({ kind: "approving" });
+    try {
+      const response = await fetch("/start", {
+        method: "POST",
+        redirect: "error",
+        headers: { "Content-Type": "application/json", "X-Live-Approval": "1" },
+        body: JSON.stringify(this.offer),
+        signal: AbortSignal.timeout(25000),
+      });
+      if (this.closed) return;
+      if (!response.ok) {
+        const reason = {
+          409: "Previous call still reserved. Wait for its cutoff or end it in the local gateway.",
+          429: "Daily lab allowance reached. Try again after midnight UTC.",
+          400: "The lab rejected the media offer. Check H.264 support in Chrome or Edge.",
+          403: "Local approval failed. Reopen the lab at 127.0.0.1:8803.",
+        }[response.status];
+        return this.fail(
+          reason ||
+            "The gateway could not start a session. Check OpenAI usage before retrying.",
+        );
+      }
+      const answer = await response.json();
+      if (!this.closed) this.acceptAnswer(answer);
+    } catch {
+      this.fail(
+        "Could not confirm the local request. Check OpenAI usage before retrying.",
+      );
+    }
+  }
+
   async message(e) {
     if (
       !this.popup ||
@@ -183,7 +229,10 @@ export class GatewayLive {
     }
     if (e.data.type === "cancel") return this.fail("Approval cancelled.");
     if (e.data.type !== "answer") return;
-    const { sdp, remaining } = e.data;
+    return this.acceptAnswer(e.data);
+  }
+
+  async acceptAnswer({ sdp, remaining }) {
     this.detach();
     this.preparing = false;
     if (

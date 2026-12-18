@@ -541,6 +541,16 @@ pre {
   font-size: 13px;
   overflow-wrap: anywhere;
 }
+.outcome {
+  margin-top: 10px;
+  padding: 12px;
+  background: #192c3d;
+  color: #f0f7ff;
+  border-left: 3px solid var(--ice);
+}
+#assistant:has(#stream) .tag {
+  color: var(--mint);
+}
 #partner audio {
   width: 100%;
   height: 40px;
