@@ -25,6 +25,7 @@ VIDEO = PEER.replace(
 ).replace(
     "events.push(msg);",
     """events.push(msg);
+     if (msg.content?.startsWith("UI STATUS")) return;
      if (msg.type === 'session.instructions.append' && msg.content.includes('one step at a time')) {
        const tone = audio.createOscillator();
        tone.connect(dest);
@@ -47,6 +48,7 @@ def run(p, online=False):
     )
     context.set_default_timeout(10000)
     calls, errors, extensions = [], [], []
+    releases, conflicts = [], []
     ticket = "00000000-0000-4000-8000-000000000001"
     context.on("page", lambda t: t.on("pageerror", lambda err: errors.append(str(err))))
     peer = context.new_page()
@@ -88,6 +90,18 @@ def run(p, online=False):
             )
         if req.url == WORKER + "/":
             return r.fulfill(**APPROVAL)
+        if req.url == local + "/release":
+            assert (
+                req.headers["origin"] == local and req.headers["x-live-approval"] == "1"
+            )
+            assert req.post_data_json == {"ticket": ticket}
+            releases.append(True)
+            if len(releases) == 1:
+                peer.evaluate(
+                    "dc.send(JSON.stringify({type:'session.closed',usage:{seconds:15}}))"
+                )
+                return r.fulfill(json={})
+            return r.fulfill(status=503, json={})
         if req.url in {WORKER + "/extend", local + "/extend"}:
             assert req.headers["origin"] == (local if loopback else WORKER)
             assert req.headers["x-live-approval"] == "1"
@@ -102,6 +116,13 @@ def run(p, online=False):
             )
             body = req.post_data_json
             assert body["project"] == "physics" and body["seconds"] == 60
+            if loopback and len(calls) == 2:
+                assert body.pop("previousTicket") == ticket
+            if loopback and len(calls) == 3:
+                if not conflicts:
+                    conflicts.append(True)
+                    return r.fulfill(status=409, json={"conflict": ticket})
+                assert body.pop("previousTicket") == ticket
             assert set(body) == {"project", "level", "coach", "seconds", "sdp"}
             assert "m=video" in body["sdp"] and "H264/90000" in body["sdp"]
             calls.append(True)
@@ -110,6 +131,7 @@ def run(p, online=False):
                     "sdp": peer.evaluate(VIDEO, body["sdp"]),
                     "remaining": 29500,
                     "ticket": ticket,
+                    "uiContext": True,
                 }
             )
         errors.append("unexpected network request")
@@ -153,7 +175,7 @@ def run(p, online=False):
         button = t.get_by_role("button", name="Guide me", exact=True)
         expect(button).to_be_enabled()
         button.click()
-        expect(t.locator("#caption")).to_have_text("Press Run to begin.")
+        expect(t.locator("#caption")).to_contain_text("Press Run to begin.")
         assert peer.evaluate(
             "events.at(-1).type==='session.instructions.append' && events.at(-1).content.includes('one step at a time')"
         )
@@ -218,7 +240,7 @@ def run(p, online=False):
             "document.querySelector('#callCost').textContent===document.querySelector('#totalCost').textContent"
         )
         tap("probe")
-        expect(t.locator("#caption")).to_have_text("Your first cue")
+        expect(t.locator("#caption")).to_contain_text("Your first cue")
 
     def mode(i):
         t.locator(f'[data-go="mode"][data-id="{i}"]').click()
@@ -260,6 +282,7 @@ def run(p, online=False):
     expect(t.locator("#sheet")).to_have_text("Back to rig")
     tap("blind")
     expect(t.locator("#status")).to_contain_text("Blind")
+    expect(t.locator("#blindHint")).to_be_visible()
     assert not calls and t.evaluate("mics.length===0 && sent.length===0")
     t.evaluate("window.deny=true")
     tap("connect")
@@ -284,15 +307,35 @@ def run(p, online=False):
     expect(t.get_by_role("button", name="Guide me", exact=True)).to_have_count(0)
     popup.click("#approve")
     expect(t.locator("#stream")).to_contain_text("frames sent")
+    expect(t.locator("#blindHint")).to_be_hidden()
     peer.wait_for_function("window.testVideo?.videoWidth>0")
     expect(t.locator("#caption")).to_have_text("Your first cue")
     assert t.evaluate(
         "mics.length===2 && mics.every(o=>o.video===false) && sent.length===1 && sent[0].canvas==='rig'"
     )
     assert peer.evaluate(
-        "events.length===1 && events[0].content.includes('Which side') && !events[0].content.includes('°')"
+        """events.length===2 && events[0].type==="session.thinking.append" && events[0].content.includes("0.1×, 0.25×, 0.5×, 1×, 1.5×") &&
+        events[0].content.includes("Balance | blind test") &&
+        events[1].content.includes('Which side') && events.every(e=>!e.content.includes('°'))"""
     )
+    for speed in ["0.5", "1.5"]:
+        t.select_option("#speed", speed)
+        peer.wait_for_function(
+            "s=>events.at(-1)?.content.includes('Playback speed '+s+'×')", arg=speed
+        )
+        assert peer.evaluate(
+            "events.at(-1).content.startsWith('UI STATUS') && !events.at(-1).content.includes('°')"
+        )
     guide_me()
+    assert peer.evaluate("events.at(-1).content.includes('Advance one frame')")
+    peer.evaluate("""()=>{
+      for (const delta of ['1.', '5', ' times.']) {
+        dc.send(JSON.stringify({type:'session.input_transcript.delta',delta:'a'}))
+        dc.send(JSON.stringify({type:'session.output_transcript.delta',delta}))
+      }
+    }""")
+    expect(t.locator("#caption")).to_contain_text("1.5 times.")
+    expect(t.locator("#caption")).to_contain_text("Press Run to begin.")
     extend_session(False)
     print(
         "Worker extension, cancelled approval, warning, meter and retained channel passed."
@@ -300,11 +343,27 @@ def run(p, online=False):
     print(
         "Pages popup approval, On air, Guide me instruction, caption and test audio passed."
     )
+    tap("step")
+    expect(t.locator("#firstResult")).to_contain_text(
+        "left" if t.inner_text("#pos").startswith("-") else "right"
+    )
+    assert (
+        f"{abs(float(t.inner_text('#pos').split()[0])) * 1000:.2f} mm"
+        in t.inner_text("#firstResult")
+    )
+    assert peer.evaluate("events.every(e=>!e.content?.includes('mm '))")
+    tap("newPose")
+    expect(t.locator("#firstFrame")).to_be_hidden()
     mode(1)
     tap("play")
     expect(t.locator("#status")).to_contain_text("Track limit")
     tap("sheet")
-    peer.wait_for_function("events.some(e=>e.content.includes('four frames'))")
+    peer.wait_for_function(
+        "events.some(e=>e.content?.includes('Inspect the four frames'))"
+    )
+    assert peer.evaluate(
+        "events.some(e=>e.content?.includes('Delay | four-frame comparison') && e.content.includes('Sensor delay'))"
+    )
     tap("mute")
     tap("api")
     expect(t.locator("#packets")).to_contain_text("session.started")
@@ -333,10 +392,17 @@ def run(p, online=False):
                   observer.observe(document,{subtree:true,childList:true});
                 }""")
             tap("connect")
-            tap("prepare")
-            expect(t.locator("#pop")).to_have_text("Approve paid round · $0.07")
+            if not interrupt:
+                t.select_option("#seconds", "3")
+                expect(t.locator('[data-go="prepare"]')).to_have_text(
+                    "Start paid call · $0.70"
+                )
+                t.select_option("#seconds", "0")
+            expect(t.locator('[data-go="prepare"]')).to_have_text(
+                "Start paid call · $0.07"
+            )
             assert len(calls) == (2 if interrupt else 1)
-            tap("approve")
+            tap("prepare")
             assert len(context.pages) == 2
             if interrupt:
                 expect(t.locator("#partner")).to_contain_text(
@@ -355,8 +421,25 @@ def run(p, online=False):
                 extend_session(True)
                 tap("end")
                 expect(t.locator("#partner")).to_contain_text("15 s")
+                expect(t.locator('#partner [data-go="connect"]')).to_have_text(
+                    "Restart GPT-Live"
+                )
+                assert len(releases) == 1
                 peer.reload()
         assert not errors and len(calls) == 3, errors
+        t.reload()
+        tap("connect")
+        tap("prepare")
+        expect(t.locator("#pop")).to_have_text("End other call & start · $0.07")
+        assert len(calls) == 3 and len(releases) == 2
+        tap("approve")
+        expect(t.locator("#stream")).to_contain_text("frames sent")
+        tap("end")
+        expect(t.locator("#partner")).to_contain_text("15 s")
+        assert not errors and len(calls) == 4 and len(releases) == 3, errors
+        print(
+            "Automatic release, ticketed restart, conflict approval and UI status passed."
+        )
         print(
             "Local same-tab approval, On air, Guide me and hidden-tab diagnosis passed."
         )

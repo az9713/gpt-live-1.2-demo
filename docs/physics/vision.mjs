@@ -9,7 +9,7 @@ import { extendCall } from "./extend.mjs";
 const $ = (id) => document.getElementById(id);
 const runner = document.documentElement.dataset.runner;
 const probe =
-  "Look at the latest simulation frame now. Which side of the cyan pivot is the orange ball on? If released from rest, which way should the cart accelerate first, and why? Two short sentences.";
+  "Answer aloud now. Look at the latest simulation frame. Which side of the cyan pivot is the orange ball on? For active balance from rest, which way should the motor accelerate the cart first to reduce the lean? Distinguish this from passive recoil. Two short sentences.";
 const html = (s) =>
   String(s).replace(
     /[&<>"']/g,
@@ -20,7 +20,45 @@ const html = (s) =>
   );
 const btn = (go, label, style = "") =>
   '<button class="' + style + '" data-go="' + go + '">' + label + "</button>";
-export function partner({ modal, toast, pose, icon, mode, blind, sheet }) {
+export function partner({
+  modal,
+  toast,
+  pose,
+  icon,
+  mode,
+  blind,
+  sheet,
+  controls,
+}) {
+  let lastUI = "",
+    previousTicket,
+    previousOrigin,
+    selectedLevel = 0,
+    restart = false;
+  function sync() {
+    if (!v?.ready || v.closed) return;
+    const c = controls();
+    const snapshot = [
+      c.mode,
+      c.view,
+      c.controller,
+      "main button " + c.playback,
+      "Playback speed " + c.speed,
+      (c.mobile ? "sliders below" : "sliders beside") + " rig: " + c.sliders,
+      c.graph,
+      c.pinned ? "Unpin" : c.recorded ? "Pin run" : "",
+      c.step && "Advance one frame",
+      c.frames && (sheet() ? "Back to rig" : "4 frames"),
+      c.drag && "drag bob",
+      c.recorded && "CSV",
+    ]
+      .filter(Boolean)
+      .join(" | ");
+    if (snapshot === lastUI) return;
+    const intro = lastUI ? "" : "Speed choices below rig: " + c.speeds + ". ";
+    if (v.instruct("UI STATUS (silent). " + intro + snapshot, true))
+      lastUI = snapshot;
+  }
   const compare =
     "Inspect the four frames in reading order. Compare the orange bob relative to the pivot in the first and last frames. Is the lean growing or shrinking? Cite visible evidence and one uncertainty. Do not guess hidden settings.";
   function question() {
@@ -41,6 +79,8 @@ export function partner({ modal, toast, pose, icon, mode, blind, sheet }) {
     stats,
     seconds,
     spoken = "",
+    newTurn = false,
+    responseTimer,
     initial = false,
     launch = 0,
     failed = "";
@@ -108,6 +148,8 @@ export function partner({ modal, toast, pose, icon, mode, blind, sheet }) {
       $("timeWarning").textContent = "30-second warning";
       trace("limit.warning", "in", left);
     }
+    if (left < 25 && $("timeWarning").textContent === "30-second warning")
+      $("timeWarning").textContent = "Ending soon";
     $("extend").disabled = !!extending || current.closed || left === 0;
     const text = extending ? "Approving…" : "Extend session";
     if ($("extend").textContent !== text) $("extend").textContent = text;
@@ -214,24 +256,27 @@ export function partner({ modal, toast, pose, icon, mode, blind, sheet }) {
   function inspector() {
     modal(
       "GPT-Live 1.2 · vision",
-      '<p>The browser captures only the apparatus canvas and your microphone. No desktop or webcam access. A separate WebRTC data channel carries questions and captions. We send no state vector, control settings or correct answer.</p><pre>POST /v1/live/sessions\nmodel   gpt-live-1.2\nstore   false\nmedia   audio + canvas video</pre><pre id="packets"></pre><p>Frame counts measure browser output. GPT-Live samples the video and can miss fast motion. Slow playback or pause to examine a pose. Pausing the simulation does not pause billing.</p><a href="https://developers.openai.com/api/docs/guides/voice-webrtc" target="_blank" rel="noopener">WebRTC guide ↗</a>',
+      '<p>The browser captures only the apparatus canvas and your microphone. No desktop or webcam access. A separate WebRTC data channel carries questions and captions. The coach also receives the control names, available actions, active tab, view and playback speed. Slider values, solver data and the blind answer stay out of these messages.</p><pre>POST /v1/live/sessions\nmodel   gpt-live-1.2\nstore   false\nmedia   audio + canvas video</pre><pre id="packets"></pre><p>Frame counts measure browser output. GPT-Live samples the video and can miss fast motion. Slow playback or pause to examine a pose. Pausing the simulation does not pause billing.</p><a href="https://developers.openai.com/api/docs/guides/voice-webrtc" target="_blank" rel="noopener">WebRTC guide ↗</a>',
     );
     updateInspector();
   }
   function idle(note = "") {
     label.textContent = note ? "Offline" : "Vision";
     panel.innerHTML =
-      "<p>Connect to share the rig with GPT-Live. When you see <strong>On air</strong>, choose <strong>Guide me</strong> for spoken instructions.</p>" +
-      btn("connect", icon("wave") + "Connect lab partner", "primary") +
-      btn("sample", icon("play") + "Hear a real vision test", "link") +
       (note
         ? '<div class="outcome" role="status">' + html(note) + "</div>"
-        : "");
-    if (runner === "local" && note.includes("Previous call still reserved"))
-      panel.insertAdjacentHTML(
-        "beforeend",
-        '<a href="/approve" target="_blank" rel="noopener">Open local gateway to end previous session</a>',
-      );
+        : "") +
+      (restart
+        ? ""
+        : "<p>Ask about the controls or try a blind test. Once you’re <strong>On air</strong>, select <strong>Guide me</strong> for a spoken walkthrough.</p>") +
+      btn(
+        "connect",
+        icon("wave") + (restart ? "Restart GPT-Live" : "Connect lab partner"),
+        "primary",
+      ) +
+      (restart
+        ? '<p class="restartNote">New conversation · keeps this experiment</p>'
+        : btn("sample", icon("play") + "Hear a real vision test", "link"));
   }
   function open() {
     if (v) {
@@ -243,16 +288,16 @@ export function partner({ modal, toast, pose, icon, mode, blind, sheet }) {
         "Sample mode",
         "<p>Start the local runner with a server-side OpenAI credential, or connect your personal Worker from the public lab.</p>",
       );
-    const origin = remembered();
+    const origin = previousOrigin || remembered();
     modal(
-      "Connect GPT-Live 1.2",
-      "<p>Share a live view of the simulation and speak to an AI physicist. Only the rig canvas and your microphone are transmitted. No camera, screen sharing or external tools.</p>" +
+      restart ? "Restart GPT-Live" : "Connect GPT-Live 1.2",
+      "<p>Share your microphone, rig video and lab controls with OpenAI. Your camera and desktop stay private.</p>" +
         (runner === "local"
-          ? "<p>After allowing the microphone, approve the price here in the lab. Stay on this tab until you end the call.</p>"
+          ? ""
           : '<p>Use a Worker you control with the Project 03 update. <a href="https://github.com/az9713/gpt-live-1.2-demo/tree/main/gateway#use-the-physics-lab" target="_blank" rel="noopener">Setup or upgrade ↗</a></p><label>Your Worker address<input id="origin" value="' +
             html(origin) +
             '" placeholder="https://name.account.workers.dev" autocomplete="off" spellcheck="false"></label><label><input id="remember" type="checkbox" ' +
-            (origin ? "checked" : "") +
+            (remembered() ? "checked" : "") +
             ">Remember address on this device</label><p>Never enter a key here. The Worker selects the media destination.</p>") +
         '<label>Maximum connection time<select id="seconds">' +
         rates
@@ -267,9 +312,18 @@ export function partner({ modal, toast, pose, icon, mode, blind, sheet }) {
               " estimated</option>",
           )
           .join("") +
-        '</select></label><p>The timer includes setup. You’ll see a warning with 30 seconds left. Extend in 5-minute steps ($0.35 each) during the call.</p><p>Up to $0.07/min with video. Muting or pausing keeps the meter running. Setup can cost 15 seconds. Keep the lab visible.</p><p id="error" role="alert"></p>' +
+        '</select></label><p>Stay on this tab. Setup can cost 15 seconds. Pausing or muting keeps the meter running at up to $0.07/min.</p><p class="details">You’ll get a 30-second warning. Extend by 5 minutes ($0.35) to keep talking.</p><p id="error" role="alert"></p>' +
         btn("prepare", "Prepare microphone", "primary"),
     );
+    $("seconds").value = String(selectedLevel);
+    if (runner === "local") {
+      const update = () => {
+        $("body").querySelector('[data-go="prepare"]').textContent =
+          "Start paid call · " + cost(rates[+$("seconds").value]);
+      };
+      $("seconds").onchange = update;
+      update();
+    }
   }
   function start() {
     const origin = runner === "local" ? "" : gatewayOrigin($("origin").value);
@@ -281,7 +335,9 @@ export function partner({ modal, toast, pose, icon, mode, blind, sheet }) {
     }
     if (runner !== "local") remember($("remember").checked ? origin : "");
     const level = +$("seconds").value;
+    selectedLevel = level;
     seconds = rates[level];
+    lastUI = "";
     $("modal").close();
     $("recording")?.pause();
     events = [];
@@ -291,10 +347,12 @@ export function partner({ modal, toast, pose, icon, mode, blind, sheet }) {
     initial = false;
     failed = "";
     spoken = "";
+    newTurn = false;
     launch = performance.now();
     const current = (v = new GatewayLive((e) => event(current, e), {
       project: "physics",
       canvas: $("rig"),
+      previousTicket: previousOrigin === origin ? previousTicket : undefined,
       local: runner === "local",
       origin,
       seconds,
@@ -303,7 +361,7 @@ export function partner({ modal, toast, pose, icon, mode, blind, sheet }) {
     label.textContent = "Setup";
     trace("microphone.requested", "out");
     panel.innerHTML =
-      '<p id="msg">Allow your microphone. Video starts after approval.</p><div class="tools"><button data-go="approve" id="pop" class="primary" hidden>Open approval window ↗</button>' +
+      '<p id="msg">Allow your microphone to continue…</p><div class="tools"><button data-go="approve" id="pop" class="primary" hidden>Open approval window ↗</button>' +
       btn("end", "Cancel") +
       "</div>";
     panel.scrollIntoView({ block: "nearest" });
@@ -315,15 +373,21 @@ export function partner({ modal, toast, pose, icon, mode, blind, sheet }) {
     clearInterval(timer);
     clearTimeout(wait);
     clearTimeout(alarm);
+    clearTimeout(responseTimer);
+    if (v?.started !== undefined) {
+      restart = true;
+      previousTicket = v.ticket;
+      previousOrigin = v.local ? "" : v.origin;
+    }
     v = null;
     document.querySelector(".connect").innerHTML =
-      icon("wave") + "GPT-Live 1.2";
+      icon("wave") + (restart ? "Restart GPT-Live" : "Talk to GPT-Live");
     idle(text);
     if (spoken)
       panel.insertAdjacentHTML(
         "beforeend",
-        "<details><summary>Last explanation</summary><p>" +
-          html(spoken) +
+        "<details><summary>Recent captions</summary><p>" +
+          html(spoken).replaceAll("\n", "<br>") +
           "</p></details>",
       );
   }
@@ -346,18 +410,29 @@ export function partner({ modal, toast, pose, icon, mode, blind, sheet }) {
     clearInterval(timer);
     clearExtension();
     label.textContent = "Closing";
+    panel.innerHTML =
+      '<p id="msg" role="status">Ending call and checking usage…</p>';
+    $("sending").hidden = true;
     current.close();
   }
   function ask(question) {
     if (!v?.ready || v.closed || !stats?.frames)
       return toast("Waiting for video frames.");
+    sync();
     if (v.instruct(question)) {
-      $("caption").textContent = "Watching the rig…";
-      spoken = "";
+      if (!spoken) $("caption").textContent = "Watching the rig…";
+      newTurn = true;
+      clearTimeout(responseTimer);
+      responseTimer = setTimeout(() => {
+        if ($("caption") && newTurn && !spoken)
+          $("caption").textContent =
+            "Ask out loud, or press Guide me for your next step.";
+      }, 6500);
     }
   }
   async function statsTick(current) {
     if (v !== current || current.closed) return;
+    sync();
     showBill(current);
     clock(current);
     try {
@@ -373,7 +448,10 @@ export function partner({ modal, toast, pose, icon, mode, blind, sheet }) {
       const guide = panel.querySelector('[data-go="guideMe"]');
       if (guide) guide.disabled = !stats?.frames;
       $("stream").textContent = stats?.frames
-        ? stats.frames + " frames sent"
+        ? (muted ? "Mic muted" : "Mic on") +
+          " · " +
+          stats.frames +
+          " frames sent"
         : "Starting video";
       updateInspector();
       if (stats?.frames && !initial) {
@@ -386,7 +464,7 @@ export function partner({ modal, toast, pose, icon, mode, blind, sheet }) {
                 ? compare
                 : blind()
                   ? probe
-                  : "Inspect the current image. Say briefly what you can see about the orange bob relative to the cyan pivot. Invite a test. Do not guess hidden variables.",
+                  : "Speak now. Inspect the current image. Say briefly what you can see about the orange bob relative to the cyan pivot. Invite a test. Do not guess hidden variables.",
             );
         }, 1800);
       }
@@ -398,15 +476,18 @@ export function partner({ modal, toast, pose, icon, mode, blind, sheet }) {
       case "prepared":
         trace("microphone.ready", "in");
         if (current.local) {
-          $("msg").textContent =
-            "Microphone muted. Approve " +
-            seconds +
-            " seconds of microphone audio and rig video with OpenAI. Estimated " +
-            cost(seconds) +
-            ".";
-          $("pop").textContent = "Approve paid round · " + cost(seconds);
-        } else
-          $("msg").textContent = "Mic muted. Verify the address: " + v.origin;
+          if (document.hidden) return end("Keep this tab visible to start.");
+          current.approveLocalLab();
+          break;
+        }
+        $("msg").textContent = "Mic muted. Verify the address: " + v.origin;
+        $("pop").hidden = false;
+        panel.scrollIntoView({ block: "nearest" });
+        break;
+      case "conflict":
+        $("msg").textContent =
+          "Another lab call may still be active. Your microphone is muted. Start here and end the other call?";
+        $("pop").textContent = "End other call & start · " + cost(seconds);
         $("pop").hidden = false;
         panel.scrollIntoView({ block: "nearest" });
         break;
@@ -424,6 +505,7 @@ export function partner({ modal, toast, pose, icon, mode, blind, sheet }) {
         $("msg").textContent = "Connecting to OpenAI… Keep this tab visible.";
         break;
       case "ready":
+        sync();
         $("sending").hidden = false;
         document.querySelector(".connect").innerHTML = icon("wave") + "On air";
         panel.innerHTML =
@@ -436,7 +518,7 @@ export function partner({ modal, toast, pose, icon, mode, blind, sheet }) {
           "</div>" +
           btn("api", "Inspect API & frames", "link");
         panel.querySelector('[data-go="guideMe"]').disabled = true;
-        document.querySelector(".scope").scrollIntoView({ block: "start" });
+        document.querySelector(".tabs").scrollIntoView({ block: "start" });
         timer = setInterval(() => statsTick(current), 500);
         statsTick(current);
         alarm = setTimeout(() => {
@@ -447,9 +529,25 @@ export function partner({ modal, toast, pose, icon, mode, blind, sheet }) {
         }, 11000);
         if (v.blocked) event(current, { kind: "playback" });
         break;
+      case "heard":
+        newTurn = true;
+        clearTimeout(wait);
+        break;
       case "caption":
-        spoken += e.text;
-        $("caption").textContent = spoken.slice(-1500);
+        clearTimeout(responseTimer);
+        // Transcript deltas can interleave with speech input or a button press.
+        // Preserve the prior words even if the next delta finishes a sentence.
+        if (
+          ((/[.!?]$/.test(spoken) && /^[\p{Lu}\p{N}]/u.test(e.text)) ||
+            (newTurn && /\p{Ll}$/u.test(spoken) && /^\p{Lu}/u.test(e.text))) &&
+          !(/\d\.$/.test(spoken) && /^\d/.test(e.text))
+        ) {
+          spoken += "\n";
+          newTurn = false;
+        }
+        if (!spoken) newTurn = false;
+        spoken = (spoken + e.text).slice(-1500);
+        $("caption").textContent = spoken;
         $("caption").scrollTop = $("caption").scrollHeight;
         break;
       case "playback":
@@ -516,7 +614,12 @@ export function partner({ modal, toast, pose, icon, mode, blind, sheet }) {
       case "guideMe":
         clearTimeout(wait);
         ask(
-          "Speak now. Guide me through this pendulum lab one step at a time. Briefly describe what you see. Give one action using Run, Pause, Reset or the Balance, Delay and Kapitza tabs, then wait for me. Explain changes using visible evidence.",
+          "Speak now. Guide me through this pendulum lab one step at a time. Give just one action with its exact label and location, then wait for me. " +
+            (blind() &&
+            controls().drag &&
+            controls().controller === "Auto balance"
+              ? "Test your prediction. Ask me to press Advance one frame, the triangle with a bar next to Reset below the rig. Ask me to compare the first-frame result below the rig with your prediction. You cannot see the result."
+              : "Use the latest UI STATUS. Suggest a control that is available now and explain what to watch for."),
         );
         break;
       case "probe":
@@ -569,7 +672,10 @@ export function partner({ modal, toast, pose, icon, mode, blind, sheet }) {
         break;
     }
   }
-  window.addEventListener("pagehide", () => end("The lab page closed."));
+  window.addEventListener("pagehide", () => {
+    v?.releaseLab();
+    end("The lab page closed.");
+  });
   document.addEventListener("visibilitychange", () => {
     if (document.hidden) {
       $("recording")?.pause();
@@ -602,5 +708,11 @@ export function partner({ modal, toast, pose, icon, mode, blind, sheet }) {
       if (current === v && sheet()) ask(compare);
     }, 2000);
   }
-  return { action, challenge, analyze, sending: () => v?.ready && !v.closed };
+  return {
+    action,
+    challenge,
+    analyze,
+    sync,
+    sending: () => v?.ready && !v.closed,
+  };
 }

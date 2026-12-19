@@ -285,6 +285,18 @@ canvas {
   width: 19px;
   height: 19px;
 }
+.speed {
+  display: inline-flex;
+  gap: 6px;
+  align-items: center;
+  color: var(--dim, #adc2d1);
+  font-size: 13px;
+}
+@media (max-width: 385px), (min-width: 851px) and (max-width: 1120px) {
+  .speed span {
+    display: none;
+  }
+}
 .transport select {
   padding: 7px 9px;
   background: #121e2a;
@@ -838,7 +850,7 @@ pre {
   }
 }
 @media (max-width: 850px) {
-  #assistant:has(#stream, #msg, #recording) {
+  #assistant:has(#stream, #msg, #recording, .outcome) {
     order: 1;
   }
   .cap {
@@ -846,7 +858,7 @@ pre {
   }
 }
 @media (min-width: 851px) {
-  #assistant:has(#stream) {
+  #assistant:has(#stream, #msg, .outcome) {
     order: -1;
   }
 }
@@ -928,4 +940,95 @@ pre {
   min-height: 30px;
   font-size: 13px;
   padding: 3px 9px;
+}
+#partner .outcome {
+  margin: 0 0 10px;
+}
+#partner .restartNote {
+  font-size: 13px;
+  margin: 8px 0;
+}
+#body .primary[data-go="prepare"] {
+  width: 100%;
+}
+#body .details {
+  font-size: 14px;
+}
+#firstFrame,
+#blindHint {
+  display: flex;
+  padding: 12px 18px;
+  font-size: 14px;
+  line-height: 1.5;
+  border-top: 1px solid var(--line);
+  background: #102632;
+  color: #c5dbea;
+  gap: 12px;
+  align-items: center;
+}
+#blindHint {
+  display: none;
+}
+#firstFrame {
+  color: var(--mint);
+}
+#blindHint strong {
+  color: var(--ice);
+}
+#firstFrame button,
+#blindHint button {
+  color: var(--ice);
+  border-color: #387990;
+  flex: none;
+}
+.workspace:has(#blind[aria-pressed="true"]):not(
+    :has(#msg, #stream, #recording, .outcome, #firstFrame:not([hidden]))
+  )
+  #blindHint {
+  display: flex;
+}
+@media (max-width: 540px) {
+  #firstFrame,
+  #blindHint {
+    font-size: 13px;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 8px;
+    padding: 10px 14px;
+  }
+  .speed {
+    gap: 3px;
+    font-size: 11px;
+  }
+  #assistant:has(#stream) {
+    padding: 12px 14px;
+  }
+  #assistant:has(#stream) #bill {
+    margin: 8px 0;
+    padding: 7px 10px;
+  }
+  #partner #stream {
+    margin: 6px 0;
+  }
+  #partner #caption {
+    margin: 6px 0 10px;
+    font-size: 14px;
+    max-height: 84px;
+  }
+}
+.tabs {
+  scroll-margin-top: 8px;
+}
+#caption {
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
+#partner #stream {
+  color: var(--mint);
+}
+html:has(.sending.urgent) {
+  scroll-padding-bottom: 132px;
+}
+body:has(.sending.urgent) {
+  padding-bottom: 132px;
 }

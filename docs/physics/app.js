@@ -97,12 +97,36 @@ function paintView() {
 }
 const ai = partner({
   modal,
+  // Only the listed UI controls. Never send trial data or slider values.
+  controls: () => ({
+    mode: ["Balance", "Delay", "Kapitza"][mode],
+    view: sheet ? "four-frame comparison" : blind ? "blind test" : "rig",
+    playback: $("play").textContent.trim(),
+    speed: $("speed").value + "×",
+    speeds: Array.from($("speed").options, (o) => o.value + "×").join(", "),
+    graph: graph ? "Phase space" : "Time series",
+    step: !$("step").disabled,
+    frames: !$("sheet").disabled,
+    recorded: !!trial.tick,
+    pinned: !!pin,
+    drag: !run && !trial.tick && !sheet,
+    sliders: Array.from(
+      $("fields").querySelectorAll('input[type="range"]'),
+      (el) => defs[el.id][0],
+    ).join(", "),
+    controller: mode === 0 ? (config.auto ? "Auto balance" : "Manual") : "",
+    mobile: matchMedia("(max-width: 850px)").matches,
+  }),
   toast,
   icon,
   pose,
   mode: () => mode,
   blind: () => blind,
   sheet: () => !!sheet,
+});
+$("speed").addEventListener("change", () => {
+  ai.sync();
+  toast("Playback " + $("speed").value + "× · physics unchanged");
 });
 function pose(deg) {
   load(0);
@@ -197,6 +221,7 @@ function updateField(id) {
 }
 function reset() {
   sheet = null;
+  $("firstFrame").hidden = true;
   trial = new Trial(config);
   release = 0;
   stopPush();
@@ -256,6 +281,23 @@ function advance(n) {
 }
 function render() {
   paintView();
+  // First 1/60 s of simulated time, independent of monitor or playback speed.
+  // This result stays outside the video and the coach's control updates.
+  const first = trial.history[2];
+  if (blind && first && $("firstFrame").hidden) {
+    const mm = (first.z[0] - trial.history[0].z[0]) * 1000;
+    $("firstResult").textContent =
+      "First 1/60 s · " +
+      (Math.abs(mm) < 0.005
+        ? "No measurable cart motion."
+        : "Cart moved " +
+          Math.abs(mm).toFixed(2) +
+          " mm " +
+          (mm < 0 ? "left" : "right") +
+          ".") +
+      " Did the prediction match?";
+    $("firstFrame").hidden = false;
+  }
   $("sheet").disabled = trial.history.length < 4;
   const sheetTitle = sheet ? "Back to rig" : "4 frames";
   if ($("sheet").textContent !== sheetTitle)
@@ -263,7 +305,9 @@ function render() {
   const [x, , q, w] = trial.z;
   $("theta").textContent = (q / rad).toFixed(1) + "°";
   $("omega").textContent = (w / rad).toFixed(1) + "°/s";
-  $("pos").textContent = (mode === 2 ? trial.y : x).toFixed(3) + " m";
+  $("pos").textContent =
+    (mode === 2 ? trial.y : x).toFixed(blind && trial.tick === 20 ? 5 : 3) +
+    " m";
   $("netForce").textContent =
     mode === 2 ? ratio(config).toFixed(2) : trial.F.toFixed(1) + " N";
   $("pin").disabled = !pin && !trial.tick;
@@ -410,7 +454,7 @@ function csv() {
 function guide() {
   modal(
     "Three ways to balance",
-    '<h3>01 · Move under the bob</h3><p>Drag the orange mass or adjust the starting tilt, then run. The cyan arrow shows cart force. Try Manual and use ← or → to catch the pole. Hold it for 10 simulated seconds. A tilt of 65° or a cart position of ±1.35 m ends the trial.</p><h3>02 · Delay the feedback</h3><p>Run at 0 ms, pin the trace, then try 120 ms. Look for the loop spiraling outward in phase space. Pinning preserves only the run up to that moment. Choose 4 frames to freeze a sequence for visual comparison.</p><h3>03 · Shake the pivot</h3><p>With the cart locked, the pivot travels vertically. At high frequency and small amplitude, upright stabilization is predicted for Γ = (2πfa)² / (2gL) greater than 1. This is an approximation. Compare 8 and 16 Hz at 0.1× speed.</p><p>Space runs or pauses. R resets. The step button advances 1/60 s. Adjusting the geometry, delay or drive resets the trial. Force and playback speed can change while running.</p><p><a href="https://github.com/az9713/gpt-live-1.2-demo/tree/main/projects/physics" target="_blank" rel="noopener">Physics, numerical tests and API guide ↗</a></p>',
+    '<h3>01 · Move under the bob</h3><p>Drag the orange mass or adjust the starting tilt, then run. The cyan arrow shows cart force. Try Manual and use ← or → to catch the pole. Hold it for 10 simulated seconds. A tilt of 65° or a cart position of ±1.35 m ends the trial.</p><h3>02 · Delay the feedback</h3><p>Run at 0 ms, pin the trace, then try 120 ms. Look for the loop spiraling outward in phase space. Pinning preserves only the run up to that moment. Choose 4 frames to freeze a sequence for visual comparison.</p><h3>03 · Shake the pivot</h3><p>With the cart locked, the pivot travels vertically. At high frequency and small amplitude, upright stabilization is predicted for Γ = (2πfa)² / (2gL) greater than 1. This is an approximation. Compare 8 and 16 Hz at 0.1× speed.</p><p>Space runs or pauses. R resets. The step button advances 1/60 s. Adjusting the geometry, delay or drive resets the trial. Choose a speed beneath the rig, from 0.1× to 1.5×. Force and playback speed can change while running. Playback changes how quickly you watch the same physics.</p><p><a href="https://github.com/az9713/gpt-live-1.2-demo/tree/main/projects/physics" target="_blank" rel="noopener">Physics, numerical tests and API guide ↗</a></p>',
   );
 }
 document.addEventListener("click", (e) => {
@@ -462,9 +506,11 @@ document.addEventListener("click", (e) => {
     case "guide":
       guide();
       break;
+    case "newPose":
     case "blind":
       sheet = null;
-      if (blind) {
+      $("firstFrame").hidden = true;
+      if (blind && op === "blind") {
         blind = false;
         $("blind").setAttribute("aria-pressed", "false");
         toggle(run);
@@ -473,9 +519,8 @@ document.addEventListener("click", (e) => {
           (Math.random() < 0.5 ? -1 : 1) *
             (12 + Math.floor(Math.random() * 16)),
         );
-        toast(
-          "Random pose. The canvas hides angle and force. Ask which way to move.",
-        );
+        if (ai.sending())
+          toast("New blind pose · GPT-Live is checking the rig.");
         ai.challenge();
       }
       break;
@@ -499,7 +544,7 @@ function tilt(e) {
   return true;
 }
 rig.onpointerdown = (e) => {
-  if (!run && !trial.tick && geometry && tilt(e)) {
+  if (!sheet && !run && !trial.tick && geometry && tilt(e)) {
     drag = true;
     rig.setPointerCapture(e.pointerId);
   }

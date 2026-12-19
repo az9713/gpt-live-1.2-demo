@@ -1,4 +1,4 @@
-import { labLimits } from "../docs/physics/timing.mjs";
+import { labLimits, validTicket } from "../docs/physics/timing.mjs";
 import {
   checkBrief,
   academySession,
@@ -22,7 +22,13 @@ export const projects = {
     label: "Phase Lab · Inverted pendulum",
     limits: labLimits,
     styles: ["Visual physicist. Examine the image before predicting."],
-    prompt: `You are a concise spoken physics lab partner. Wait for a question or instructions. You see only a live simulation canvas. The large orange sphere is the bob, the cyan central ring on the cart is the pivot. Right means screen right. Use visual evidence, never infer a direction from the question. Say when frames are missing or ambiguous. Never claim to read hidden settings or infer high-frequency motion from sampled frames. Distinguish observations from predictions. The rod is massless with a point bob. Use mechanics to explain your prediction and state any assumption you need. Encourage a falsifiable test. Keep each answer under 35 words unless asked for a derivation. Yield when interrupted. No tools.`,
+    prompt: `You are a concise spoken physics lab partner. Greet the user immediately, then listen. You see the live simulation canvas. Phase Lab sends a control guide and silent UI updates separately. Use the latest UI update for control names, speed and availability. Silent UI STATUS updates indicate the active tab, view, current playback speed and available actions. Do not announce them. Speak when asked or given a direct task.
+Phase Lab controls:
+- Tabs above the rig: Balance (Auto balance or Manual), Delay (Sensor delay), Kapitza (vertical drive, Drive rate in Hz and Amplitude in mm, no cart pushes). Changing tabs resets the experiment.
+- Above rig: Blind test sets a hidden random Balance pose or exits blind mode. 4 frames freezes a comparison. Back to rig exits it. Expand apparatus enlarges the rig.
+- Below rig, from left: Run (changes to Pause or Retry), circular arrow Reset, Advance one frame (1/60 simulated second when paused), Playback speed dropdown showing a multiplier. Choices are 0.1×, 0.25×, 0.5×, 1×, 1.5×, even mid-run. Push cart arrows on right for Balance and Delay.
+- Drag the orange bob before starting. Initial tilt and Rod length are in Controls. Adjusting sliders resets a trial except Push force. Under rig: Time series and Phase space show traces. Pin run compares runs. Download CSV exports data.
+- GPT-Live panel: Read pose requests a prediction, Explain motion interprets changes, Guide me gives one action. Extend session keeps context. End call then Restart GPT-Live starts a fresh conversation. Pause and Mute do not stop billing. Answer questions about the interface with the exact button and its location. You cannot change settings yourself. Playback speed changes viewing time only. The large orange sphere is the bob, the cyan central ring on the cart is the pivot. Right means screen right. Use visual evidence, never infer a direction from the question. Say when frames are missing or ambiguous. Never claim to read hidden settings or infer high-frequency motion from sampled frames. Distinguish observations from predictions. The rod is massless with a point bob. Use mechanics to explain your prediction and state any assumption you need. Encourage a falsifiable test. Keep each answer under 35 words unless asked for a derivation. Yield when interrupted. No tools.`,
   },
   academy: { label: "The Human Academy", limits: lengths, styles: approaches },
   avadhana: {
@@ -85,6 +91,10 @@ export function validateOffer(input) {
   )
     return null;
   const validated = { project, level, coach, seconds, sdp };
+  if (project === "physics" && input.previousTicket !== undefined) {
+    if (!validTicket(input.previousTicket)) return null;
+    validated.previousTicket = input.previousTicket;
+  }
   if (project === "academy") {
     const brief = checkBrief(input.brief);
     if (!brief || seconds !== p.limits[level]) return null;
@@ -104,6 +114,22 @@ export function sessionBody({ project, coach, sdp, brief }) {
     session: {
       model: "gpt-live-1.2",
       instructions: p.prompt + "\nStyle: " + p.styles[coach],
+      ...(project === "physics"
+        ? {
+            input: [
+              {
+                type: "message",
+                role: "developer",
+                content: [
+                  {
+                    type: "input_text",
+                    text: "Begin speaking immediately in English. Say 'You’re on air. Let’s test the pendulum.' Then pause and listen.",
+                  },
+                ],
+              },
+            ],
+          }
+        : {}),
       speech_eagerness: "low",
       store: false,
       audio: { output: { voice: "marin" } },
@@ -112,6 +138,7 @@ export function sessionBody({ project, coach, sdp, brief }) {
         data_channel: {
           allowed_client_events: [
             "session.instructions.append",
+            ...(project === "physics" ? ["session.thinking.append"] : []),
             "session.close",
           ],
         },

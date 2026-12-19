@@ -106,8 +106,8 @@ hr{margin:25px 0;border:0;border-top:1px solid #33545d}#status{color:#ffce92}str
 <p>Approve only a round you just requested from the app at <strong>${site}</strong>.</p>
 <button id="approve">Approve paid round</button> <button id="cancel">Cancel</button></section>
 <p id="status" role="status"></p>
-<hr><p>Finished early? The gateway keeps the slot until the cutoff. You can end the previous call and release its slot now. The daily reservation stays.</p>
-<button id="stop">End previous session</button></main>
+<div id="recovery"><hr><p>Finished early? The gateway keeps the slot until the cutoff. You can end the previous call and release its slot now. The daily reservation stays.</p>
+<button id="stop">End previous session</button></div></main>
 <script nonce="${nonce}">
 const site = ${JSON.stringify(site)}, apps = ${JSON.stringify(labels)};
 const el = id => document.getElementById(id);
@@ -128,7 +128,7 @@ window.addEventListener("message", e => {
     el("media").textContent="Your existing microphone and simulation video call will continue. Return to the lab after approval.";
     el("approve").textContent="Approve extension · ${cost(increment)}";
     el("round").hidden=false;
-    el("stop").hidden=true;
+    el("recovery").hidden=true;
     return;
   }
   if (e.data.type!=="offer") return;
@@ -140,7 +140,8 @@ window.addEventListener("message", e => {
   offer = input;
   el("title").textContent = p.label;
   const video = input.project==="physics";
-  if(video) el("media").textContent = "Microphone and simulation video go to OpenAI. No webcam or desktop capture. Setup can cost 15 seconds even if the connection fails.";
+  el("recovery").hidden=video;
+  if(video) el("media").textContent = "Microphone, simulation video and lab controls including playback speed go to OpenAI. No webcam or desktop capture. Setup can cost 15 seconds even if the connection fails.";
   else if(input.project==="academy"){
     if(!offer.brief || typeof offer.brief.prompt !== "string") return;
     el("practice").hidden = false;
@@ -164,7 +165,7 @@ async function action(start) {
     const data = await r.json();
     if (start && r.ok) {
       if(extending) send({type:"extended",seconds:data.seconds,remaining:data.remaining});
-      else send({type:"answer", sdp:data.sdp, remaining:data.remaining,ticket:data.ticket});
+      else send({type:"answer", sdp:data.sdp, remaining:data.remaining,ticket:data.ticket,uiContext:data.uiContext});
       el("status").textContent = "Return to the app.";
       window.close();
       return;
@@ -173,6 +174,10 @@ async function action(start) {
       send({type:"rejected",status:r.status});
       window.close();
       return;
+    }
+    if(start && offer.project==="physics" && r.status===409 && data.conflict){
+      offer.previousTicket=data.conflict;
+      el("approve").textContent="End other call & start · $"+(offer.seconds*0.07/60).toFixed(2);
     }
     el("status").textContent = data.message || "Check gateway settings.";
   } catch {

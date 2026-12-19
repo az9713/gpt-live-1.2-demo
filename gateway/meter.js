@@ -1,5 +1,9 @@
 import { sessionBody, validateOffer } from "./projects.js";
-import { extensionRequest, increment } from "../docs/physics/timing.mjs";
+import {
+  extensionRequest,
+  increment,
+  validTicket,
+} from "../docs/physics/timing.mjs";
 
 const live = "https://api.openai.com/v1/live/sessions";
 const DAY = 86400000;
@@ -52,7 +56,16 @@ export class PersonalMeter {
     this.env = env;
   }
   async fetch(req) {
-    if (new URL(req.url).pathname === "/stop") {
+    const path = new URL(req.url).pathname;
+    if (path === "/release") {
+      // Loopback only. A late unload request must never close a newer call.
+      const ticket = (await req.json().catch(() => null))?.ticket;
+      if (!validTicket(ticket)) return json("Invalid call ticket.", 400);
+      return (await this.stop(ticket))
+        ? json("Call released.", 200)
+        : json("Closing call.", 503);
+    }
+    if (path === "/stop") {
       return (await this.stop())
         ? json("Previous session cleared.", 200)
         : json(
@@ -60,14 +73,34 @@ export class PersonalMeter {
             503,
           );
     }
-    if (new URL(req.url).pathname === "/extend") {
+    if (path === "/extend") {
       const request = extensionRequest(await req.json());
       if (!request) return json("Invalid extension.", 400);
       return this.extend(request);
     }
     const offer = validateOffer(await req.json());
     if (!offer) return json("Unsupported round or media offer.", 400);
-    const state = (await this.db.get("meter")) || {};
+    let state = (await this.db.get("meter")) || {};
+    if (offer.project === "physics" && state.call?.ticket) {
+      if (offer.previousTicket === state.call.ticket) {
+        // Recheck admission after network I/O. No new session until closure is verified.
+        if (!(await this.stop(offer.previousTicket)))
+          return json(
+            "Still closing the last call. Try again in a moment.",
+            503,
+          );
+        state = (await this.db.get("meter")) || {};
+      }
+      if (state.call?.ticket)
+        return Response.json(
+          {
+            message:
+              "Another lab call may still be active. End it and start this call?",
+            conflict: state.call.ticket,
+          },
+          { status: 409 },
+        );
+    }
     if (state.call)
       return json(
         "One round is already reserved. End it before starting another.",
@@ -125,7 +158,7 @@ export class PersonalMeter {
       return Response.json({
         sdp,
         remaining: Math.max(0, call.deadline - Date.now()),
-        ...(call.ticket ? { ticket: call.ticket } : {}),
+        ...(call.ticket ? { ticket: call.ticket, uiContext: true } : {}),
       });
     } catch {
       return json(
@@ -168,19 +201,30 @@ export class PersonalMeter {
   closeSession(id) {
     return stopRemote(id, this.env.OPENAI_API_KEY);
   }
-  async stop() {
+  async stop(expectedTicket) {
     const state = await this.db.get("meter");
     const call = state?.call;
-    if (!call) return true;
+    if (
+      !call ||
+      (expectedTicket !== undefined && call.ticket !== expectedTicket)
+    )
+      return true;
     if (!call.id && Date.now() < call.deadline) return false;
     if (call.ticket && !call.stopping) {
       call.stopping = true;
       await this.db.put("meter", state);
     }
-    if (call.id && !(await this.closeSession(call.id))) return false;
+    if (call.id) {
+      try {
+        if (!(await this.closeSession(call.id))) return false;
+      } catch {
+        return false;
+      }
+    }
     const current = await this.db.get("meter");
     if (
       current.call?.deadline === call.deadline &&
+      current.call?.ticket === call.ticket &&
       current.call?.id === call.id
     ) {
       delete current.call;

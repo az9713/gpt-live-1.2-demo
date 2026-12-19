@@ -114,6 +114,9 @@ export class GatewayLive {
         coach,
         seconds: this.options.seconds,
         sdp: pc.localDescription.sdp,
+        ...(this.options.project === "physics" && this.options.previousTicket
+          ? { previousTicket: this.options.previousTicket }
+          : {}),
         ...(this.options.brief ? { brief: this.options.brief } : {}),
       };
       window.addEventListener("message", this.receive);
@@ -165,6 +168,25 @@ export class GatewayLive {
     this.offer = null;
   }
 
+  releaseLab(ticket = this.ticket) {
+    if (
+      !this.local ||
+      this.options.project !== "physics" ||
+      !ticket ||
+      this.released
+    )
+      return;
+    this.released = true;
+    // Best effort on unload. The next approved offer can retry with this ticket.
+    return fetch("/release", {
+      method: "POST",
+      redirect: "error",
+      keepalive: true,
+      headers: { "Content-Type": "application/json", "X-Live-Approval": "1" },
+      body: JSON.stringify({ ticket }),
+    }).catch(() => null);
+  }
+
   // Only the loopback lab shares an origin with its approval endpoint.
   // The public app always uses the separate owner-authenticated window.
   async approveLocalLab() {
@@ -187,12 +209,31 @@ export class GatewayLive {
         redirect: "error",
         headers: { "Content-Type": "application/json", "X-Live-Approval": "1" },
         body: JSON.stringify(this.offer),
-        signal: AbortSignal.timeout(25000),
+        signal: AbortSignal.timeout(50000),
       });
-      if (this.closed) return;
       if (!response.ok) {
+        if (this.closed) return;
+        if (response.status === 409) {
+          const { conflict } = await response.json();
+          if (this.closed) return;
+          if (
+            typeof conflict === "string" &&
+            /^[0-9a-f-]{36}$/.test(conflict)
+          ) {
+            this.offer.previousTicket = conflict;
+            this.preparing = true;
+            this.submitting = false;
+            this.timeout = setTimeout(
+              () => this.fail("Approval expired. Start again."),
+              90000,
+            );
+            this.notify({ kind: "conflict" });
+            return;
+          }
+        }
         const reason = {
-          409: "Previous call still reserved. Wait for its cutoff or end it in the local gateway.",
+          409: "Another call is in progress. Try again once it ends.",
+          503: "Could not confirm the last call ended. Try again in a moment.",
           429: "Daily lab allowance reached. Try again after midnight UTC.",
           400: "The lab rejected the media offer. Check H.264 support in Chrome or Edge.",
           403: "Local approval failed. Reopen the lab at 127.0.0.1:8803.",
@@ -203,7 +244,8 @@ export class GatewayLive {
         );
       }
       const answer = await response.json();
-      if (!this.closed) this.acceptAnswer(answer);
+      if (this.closed) this.releaseLab(answer.ticket);
+      else this.acceptAnswer(answer);
     } catch {
       this.fail(
         "Could not confirm the local request. Check OpenAI usage before retrying.",
@@ -241,7 +283,7 @@ export class GatewayLive {
     }, remaining);
   }
 
-  async acceptAnswer({ sdp, remaining, ticket }) {
+  async acceptAnswer({ sdp, remaining, ticket, uiContext }) {
     this.detach();
     this.preparing = false;
     if (
@@ -252,7 +294,10 @@ export class GatewayLive {
       return this.fail("Session expired. Check usage.");
     this.started =
       performance.now() - Math.max(0, this.options.seconds * 1000 - remaining);
-    if (this.options.project === "physics") this.ticket = ticket;
+    if (this.options.project === "physics") {
+      this.ticket = ticket;
+      this.uiContext = uiContext === true;
+    }
     this.setCutoff(Math.min(remaining, this.options.seconds * 1000));
     this.timeout = setTimeout(
       () => this.fail("No live connection. Check your network and API usage."),
@@ -309,18 +354,22 @@ export class GatewayLive {
     if (e.type === "session.output_transcript.delta")
       this.notify({ kind: "caption", text: e.delta });
   }
-  instruct(content) {
+  instruct(content, contextOnly = false) {
     if (!this.ready || this.closed || this.dc.readyState !== "open")
       return false;
+    const type =
+      contextOnly && this.uiContext
+        ? "session.thinking.append"
+        : "session.instructions.append";
     this.dc.send(
       JSON.stringify({
-        type: "session.instructions.append",
+        type,
         event_id: crypto.randomUUID(),
         delegation_id: null,
         content,
       }),
     );
-    this.options.trace?.("session.instructions.append", "out");
+    this.options.trace?.(type, "out");
     return true;
   }
   send(text, kind = "card") {
@@ -359,25 +408,47 @@ export class GatewayLive {
     this.audio?.pause();
     if (this.dc?.readyState === "open") {
       this.finalTimer = setTimeout(() => this.finish(), 10000);
-      try {
-        this.options.trace?.("session.close", "out");
-        this.dc.send(
-          JSON.stringify({
-            type: "session.close",
-            event_id: crypto.randomUUID(),
-          }),
-        );
+      // Let the loopback server send session.close while both peers can
+      // receive session.closed. Fall back to the data channel if needed.
+      const release = this.releaseLab();
+      if (release) {
+        this.options.trace?.("closure.requested", "out");
+        const fallback = () => {
+          clearTimeout(this.fallbackTimer);
+          if (!this.finished) this.closeChannel();
+        };
+        this.fallbackTimer = setTimeout(fallback, 3000);
+        release.then((r) => {
+          if (!r?.ok && this.fallbackTimer) fallback();
+        });
         return;
-      } catch {}
+      }
+      return this.closeChannel();
     }
+    this.finish();
+  }
+  closeChannel() {
+    this.fallbackTimer = null;
+    try {
+      this.options.trace?.("session.close", "out");
+      this.dc.send(
+        JSON.stringify({
+          type: "session.close",
+          event_id: crypto.randomUUID(),
+        }),
+      );
+      return;
+    } catch {}
     this.finish();
   }
   finish(seconds) {
     if (this.finished) return;
     this.closed = this.finished = true;
+    this.releaseLab();
     this.detach();
     clearTimeout(this.cutoff);
     clearTimeout(this.finalTimer);
+    clearTimeout(this.fallbackTimer);
     this.track?.stop();
     this.videoTrack?.stop();
     this.pc?.close();

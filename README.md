@@ -10,7 +10,7 @@ A collection of small experiments in what changes when an AI can see, listen and
 
 Drag the orange bob, catch it with a moving cart, delay the controller or shake the pivot. **Hear a real vision test** plays a recorded GPT-Live answer. Can you spot the physics error? The simulator, recording, plots and CSV export work for free.
 
-For live reasoning, select **Blind test**, then **Connect lab partner**. Ask GPT-Live which way to accelerate. It receives microphone audio and a video of the apparatus canvas. Only you see the controls and the measured state. A one-minute video session costs about $0.07. Choose up to 30 minutes initially. The cost meter tracks estimated spending, and **Extend session** adds five minutes to the same conversation after approval. Existing Workers need the [latest Project 03 update](gateway/README.md#use-the-physics-lab).
+For live reasoning, select **Blind test → Try with voice**. Ask GPT-Live which way to accelerate. Press **Advance one frame** and compare its prediction with the measured motion beneath the rig. The coach receives your microphone audio, the rig video and interface details such as playback speed and available controls. The blind angle, slider values and first-frame measurement stay out of the interface updates. A one-minute video session costs about $0.07. Choose up to 30 minutes initially. The cost meter tracks estimated spending, and **Extend session** adds five minutes to the same conversation after approval. Existing Workers need the [latest Project 03 update](gateway/README.md#use-the-physics-lab).
 
 ## 02 · The Human Academy — one API, twenty roles
 

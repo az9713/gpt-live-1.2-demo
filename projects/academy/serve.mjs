@@ -182,7 +182,7 @@ const server = http.createServer(async (req, res) => {
       req.method !== "POST" ||
       !(
         ["/start", "/stop"].includes(path) ||
-        (physics && path === "/extend")
+        (physics && ["/extend", "/release"].includes(path))
       ) ||
       req.headers.origin !== origin ||
       req.headers["x-live-approval"] !== "1" ||

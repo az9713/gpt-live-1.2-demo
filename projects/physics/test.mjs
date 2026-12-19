@@ -106,6 +106,14 @@ test("Only the lab accepts send-only H.264. Server owns the model and prompt", (
   assert.equal(session.model, "gpt-live-1.2");
   assert.equal(session.store, false);
   assert.ok(!session.instructions.includes("custom"));
+  assert.equal(session.input[0].role, "developer");
+  assert.ok(
+    session.client.data_channel.allowed_client_events.includes(
+      "session.thinking.append",
+    ),
+  );
+  assert.match(session.instructions, /Playback speed dropdown/);
+  assert.match(session.instructions, /0\.5×, 1×, 1\.5×/);
 });
 test("One minute of video reserves 126 audio-equivalent seconds, with a 60 second cutoff", async (t) => {
   let saved, deadline;

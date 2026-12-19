@@ -253,3 +253,50 @@ test("reject excess spending, sanitize errors and retain uncertain calls", async
   assert.equal((await send()).status, 409);
   assert.equal(storage.value.used, 120);
 });
+
+test("Only the previous lab ticket can release a call, including on a Worker restart", async (t) => {
+  const { meter, send, storage } = setup();
+  const upstream = t.mock.method(globalThis, "fetch", async (_, options) => {
+    assert.ok(!options.body.includes("Ticket"));
+    return answer();
+  });
+  let closed = false;
+  const stop = t.mock.method(meter, "closeSession", async () => closed);
+  const lab = {
+    ...input,
+    project: "physics",
+    seconds: 60,
+    sdp:
+      sdp +
+      "m=video 9 UDP/TLS/RTP/SAVPF 103\r\na=sendonly\r\na=rtpmap:103 H264/90000\r\n",
+  };
+  const { ticket } = await (await send(lab)).json();
+  const release = (ticket) => meter.fetch(post({ ticket }, {}, "/release"));
+  const restart = (previousTicket) => send({ ...lab, previousTicket });
+  assert.equal((await release(null)).status, 400);
+  assert.equal((await restart("invalid")).status, 400);
+  const conflict = await restart(crypto.randomUUID());
+  assert.equal(conflict.status, 409);
+  assert.equal((await conflict.json()).conflict, ticket);
+  assert.equal(stop.mock.callCount(), 0);
+  assert.equal((await restart(ticket)).status, 503);
+  assert.equal(upstream.mock.callCount(), 1);
+  assert.equal(storage.value.call.ticket, ticket);
+  closed = true;
+  const next = await restart(ticket);
+  assert.equal(next.status, 200);
+  const { ticket: newTicket } = await next.json();
+  assert.notEqual(ticket, newTicket);
+  assert.equal((await release(ticket)).status, 200);
+  assert.equal(stop.mock.callCount(), 2);
+  assert.equal(storage.value.call.ticket, newTicket);
+  assert.equal((await release(newTicket)).status, 200);
+  assert.equal((await release(newTicket)).status, 200);
+  assert.equal(stop.mock.callCount(), 3);
+  assert.equal(storage.value.call, undefined);
+  assert.equal(storage.value.used, 252);
+  assert.equal((await send()).status, 200);
+  await release(newTicket);
+  assert.equal(stop.mock.callCount(), 3);
+  assert.ok(storage.value.call.id);
+});

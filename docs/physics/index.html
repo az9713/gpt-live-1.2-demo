@@ -23,7 +23,7 @@
           ><button data-go="api" aria-label="API inspector" data-icon="code">
             API inspector</button
           ><button data-go="connect" class="connect" data-icon="wave">
-            GPT-Live 1.2
+            Talk to GPT-Live
           </button>
         </nav>
       </div>
@@ -95,12 +95,20 @@
                   aria-label="Advance one frame"
                   title="Advance 1/60 second"
                 ></button>
-                <select id="speed" aria-label="Playback speed">
-                  <option value="0.1">0.1×</option>
-                  <option value="0.25">0.25×</option>
-                  <option value="0.5">0.5×</option>
-                  <option value="1" selected>1×</option>
-                </select>
+                <label class="speed"
+                  ><span>Speed</span
+                  ><select
+                    id="speed"
+                    aria-label="Playback speed"
+                    title="Playback speed · changes viewing time only"
+                  >
+                    <option value="0.1">0.1×</option>
+                    <option value="0.25">0.25×</option>
+                    <option value="0.5">0.5×</option>
+                    <option value="1" selected>1×</option>
+                    <option value="1.5">1.5×</option>
+                  </select></label
+                >
               </div>
               <div id="pushes" class="tools">
                 <small>Push cart</small
@@ -116,6 +124,18 @@
                 ></button>
               </div>
               <span id="criteria" hidden></span>
+            </div>
+            <div id="firstFrame" hidden>
+              <span role="status" id="firstResult"></span>
+              <button data-go="newPose">New pose</button>
+            </div>
+            <div id="blindHint">
+              <span
+                ><strong>Can GPT-Live spot the lean?</strong> Keep the angle
+                secret. Listen to its prediction, then advance one frame to
+                check.</span
+              >
+              <button data-go="connect">Try with voice</button>
             </div>
           </section>
           <section class="traces">
