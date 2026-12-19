@@ -115,10 +115,15 @@ def run(p, online=False):
                 and req.headers["x-live-approval"] == "1"
             )
             body = req.post_data_json
-            assert body["project"] == "physics" and body["seconds"] == 60
-            if loopback and len(calls) == 2:
+            restart = not loopback and len(calls) == 1
+            assert body["project"] == "physics"
+            assert body["seconds"] == (600 if restart else 60)
+            if restart:
+                assert body["level"] == 3
                 assert body.pop("previousTicket") == ticket
-            if loopback and len(calls) == 3:
+            if loopback and len(calls) == 1:
+                assert body.pop("previousTicket") == ticket
+            if loopback and len(calls) == 2:
                 if not conflicts:
                     conflicts.append(True)
                     return r.fulfill(status=409, json={"conflict": ticket})
@@ -129,7 +134,7 @@ def run(p, online=False):
             return r.fulfill(
                 json={
                     "sdp": peer.evaluate(VIDEO, body["sdp"]),
-                    "remaining": 29500,
+                    "remaining": 598000 if restart else 29500,
                     "ticket": ticket,
                     "uiContext": True,
                 }
@@ -344,6 +349,8 @@ def run(p, online=False):
         "Pages popup approval, On air, Guide me instruction, caption and test audio passed."
     )
     tap("step")
+    # The position and first-frame measurement render on the next animation frame.
+    expect(t.locator("#firstFrame")).to_be_visible()
     expect(t.locator("#firstResult")).to_contain_text(
         "left" if t.inner_text("#pos").startswith("-") else "right"
     )
@@ -374,7 +381,32 @@ def run(p, online=False):
     expect(t.locator("#billNote")).to_contain_text("15 s reported")
     assert t.evaluate("sent[0].track.readyState==='ended'")
     assert not errors and len(calls) == 1, errors
+    peer.reload()
+    tap("connect")
+    expect(t.locator("#origin")).to_have_value(WORKER)
+    t.select_option("#seconds", "3")
+    tap("prepare")
+    with t.expect_popup() as second:
+        tap("approve")
+    approval = second.value
+    expect(approval.locator("#details")).to_contain_text("600 seconds")
+    expect(approval.locator("#details")).to_contain_text("$0.700")
+    expect(approval.locator("#stop")).to_be_hidden()
+    approval.click("#approve")
+    expect(t.locator("#stream")).to_contain_text("frames sent")
+    expect(t.locator("#spend")).to_have_attribute("max", "600")
+    expect(t.locator("#timeWarning")).to_be_hidden()
+    expect(t.locator("#speed")).to_have_value("1.5")
+    tap("end")
+    expect(t.locator("#partner")).to_contain_text("15 s")
+    expect(t.locator("#totalCost")).to_have_text("$0.035")
+    tap("connect")
+    expect(t.locator("#seconds")).to_have_value("3")
+    tap("close")
+    assert len(calls) == 2 and not errors, errors
+    print("Pages restart, ten-minute approval, speed, duration and visit meter passed.")
     if not online:
+        calls.clear()
         # Use only intercepted requests, even if the real loopback server is running.
         peer.reload()
         for interrupt in [False, True]:
@@ -401,7 +433,7 @@ def run(p, online=False):
             expect(t.locator('[data-go="prepare"]')).to_have_text(
                 "Start paid call · $0.07"
             )
-            assert len(calls) == (2 if interrupt else 1)
+            assert len(calls) == (1 if interrupt else 0)
             tap("prepare")
             assert len(context.pages) == 2
             if interrupt:
@@ -426,17 +458,17 @@ def run(p, online=False):
                 )
                 assert len(releases) == 1
                 peer.reload()
-        assert not errors and len(calls) == 3, errors
+        assert not errors and len(calls) == 2, errors
         t.reload()
         tap("connect")
         tap("prepare")
         expect(t.locator("#pop")).to_have_text("End other call & start · $0.07")
-        assert len(calls) == 3 and len(releases) == 2
+        assert len(calls) == 2 and len(releases) == 2
         tap("approve")
         expect(t.locator("#stream")).to_contain_text("frames sent")
         tap("end")
         expect(t.locator("#partner")).to_contain_text("15 s")
-        assert not errors and len(calls) == 4 and len(releases) == 3, errors
+        assert not errors and len(calls) == 3 and len(releases) == 3, errors
         print(
             "Automatic release, ticketed restart, conflict approval and UI status passed."
         )
