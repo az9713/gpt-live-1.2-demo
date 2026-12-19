@@ -526,6 +526,7 @@ document.addEventListener("keydown", (e) => {
     document.querySelector(".scope").classList.remove("expanded");
   if (
     $("modal").open ||
+    $("addTime").open ||
     e.target.matches("select,input,textarea,audio") ||
     e.metaKey ||
     e.altKey ||

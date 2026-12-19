@@ -2,7 +2,7 @@
 
 from pathlib import Path
 import sys
-from playwright.sync_api import expect
+from playwright.sync_api import Error, expect
 from urllib.parse import urlparse
 from playwright.sync_api import sync_playwright
 
@@ -46,7 +46,8 @@ def run(p, online=False):
         reduced_motion="reduce",
     )
     context.set_default_timeout(10000)
-    calls, errors = [], []
+    calls, errors, extensions = [], [], []
+    ticket = "00000000-0000-4000-8000-000000000001"
     context.on("page", lambda t: t.on("pageerror", lambda err: errors.append(str(err))))
     peer = context.new_page()
 
@@ -87,6 +88,13 @@ def run(p, online=False):
             )
         if req.url == WORKER + "/":
             return r.fulfill(**APPROVAL)
+        if req.url in {WORKER + "/extend", local + "/extend"}:
+            assert req.headers["origin"] == (local if loopback else WORKER)
+            assert req.headers["x-live-approval"] == "1"
+            data = req.post_data_json
+            assert data == {"ticket": ticket, "seconds": 360}
+            extensions.append(req.url)
+            return r.fulfill(json={"seconds": 360, "remaining": 321000})
         if req.url in {WORKER + "/start", local + "/start"}:
             assert (
                 req.headers["origin"] == (local if loopback else WORKER)
@@ -98,7 +106,11 @@ def run(p, online=False):
             assert "m=video" in body["sdp"] and "H264/90000" in body["sdp"]
             calls.append(True)
             return r.fulfill(
-                json={"sdp": peer.evaluate(VIDEO, body["sdp"]), "remaining": 59000}
+                json={
+                    "sdp": peer.evaluate(VIDEO, body["sdp"]),
+                    "remaining": 29500,
+                    "ticket": ticket,
+                }
             )
         errors.append("unexpected network request")
         r.abort()
@@ -151,10 +163,68 @@ def run(p, online=False):
           return [...report.values()].some(s=>s.type==='inbound-rtp' && s.kind==='audio' && s.totalAudioEnergy>0);
         }""")
 
+    def extend_session(loopback):
+        # The fake answer starts just inside the last 30 seconds.
+        expect(t.locator("#timeWarning")).to_contain_text("30-second warning")
+        expect(t.locator("#spend")).to_have_attribute("max", "60")
+        t.evaluate("window.originalPeer=labPeer")
+        old_caption = t.inner_text("#caption")
+        previous = len(extensions)
+        for confirm in [False, True]:
+            if loopback:
+                tap("extend")
+                expect(t.locator("#extensionPrice")).to_contain_text("$0.35")
+                tap("confirmTime" if confirm else "cancelTime")
+            else:
+                with t.expect_popup() as w:
+                    tap("extend")
+                popup = w.value
+                expect(popup.locator("#title")).to_have_text("Extend Phase Lab")
+                expect(popup.locator("#details")).to_contain_text("$0.35")
+                # Cancel calls window.close() synchronously. Chromium can close
+                # the target before the click acknowledgement reaches Playwright.
+                with popup.expect_event("close"):
+                    try:
+                        popup.click("#approve" if confirm else "#cancel")
+                    except Error:
+                        if not popup.is_closed():
+                            raise
+                expect(t.locator("#toast")).to_contain_text(
+                    "Added 5 minutes" if confirm else "Extension cancelled"
+                )
+            expect(t.locator("#extend")).to_be_enabled()
+            assert len(extensions) == previous + int(confirm)
+            if not confirm:
+                expect(t.locator("#timeWarning")).to_be_visible()
+                expect(t.locator("#spend")).to_have_attribute("max", "60")
+        expect(t.locator("#timeWarning")).to_be_hidden()
+        expect(t.locator("#spend")).to_have_attribute("max", "360")
+        expect(t.locator("#visionState")).to_contain_text("On air · 5:")
+        expect(t.locator("#billNote")).to_contain_text("$0.42")
+        expect(t.locator("#caption")).to_have_text(old_caption)
+        assert t.evaluate(
+            "labPeer===originalPeer && sent.length===1 && sent[0].track.readyState==='live'"
+        )
+        assert peer.evaluate(
+            "dc.readyState==='open' && !events.some(e=>e.type==='session.close')"
+        )
+        peer.evaluate("""()=>{
+           for (const seconds of [20,24,24]) dc.send(JSON.stringify({type:'session.usage.updated',usage:{seconds}}))
+        }""")
+        t.wait_for_function(
+            "document.querySelector('#spend').value>=24 && document.querySelector('#spend').value<26"
+        )
+        assert t.evaluate(
+            "document.querySelector('#callCost').textContent===document.querySelector('#totalCost').textContent"
+        )
+        tap("probe")
+        expect(t.locator("#caption")).to_have_text("Your first cue")
+
     def mode(i):
         t.locator(f'[data-go="mode"][data-id="{i}"]').click()
 
     expect(t.locator("#theta")).to_have_text("16.0°")
+    expect(t.locator("#totalCost")).to_have_text("$0.000")
     for width in [320, 390, 768, 1440, 390]:
         t.set_viewport_size({"width": width, "height": 844})
         assert t.evaluate("document.documentElement.scrollWidth<=innerWidth")
@@ -193,6 +263,9 @@ def run(p, online=False):
     assert not calls and t.evaluate("mics.length===0 && sent.length===0")
     t.evaluate("window.deny=true")
     tap("connect")
+    assert [
+        x.split(" min")[0] for x in t.locator("#seconds option").all_text_contents()
+    ] == ["1", "3", "5", "10", "15", "30"]
     t.fill("#origin", WORKER)
     tap("prepare")
     expect(t.locator("#partner")).to_contain_text("declined")
@@ -220,6 +293,10 @@ def run(p, online=False):
         "events.length===1 && events[0].content.includes('Which side') && !events[0].content.includes('°')"
     )
     guide_me()
+    extend_session(False)
+    print(
+        "Worker extension, cancelled approval, warning, meter and retained channel passed."
+    )
     print(
         "Pages popup approval, On air, Guide me instruction, caption and test audio passed."
     )
@@ -234,13 +311,16 @@ def run(p, online=False):
     tap("close")
     tap("end")
     expect(t.locator("#partner")).to_contain_text("15 s")
+    expect(t.locator("#totalCost")).to_have_text("$0.018")
+    expect(t.locator("#billNote")).to_contain_text("15 s reported")
     assert t.evaluate("sent[0].track.readyState==='ended'")
     assert not errors and len(calls) == 1, errors
     if not online:
         # Use only intercepted requests, even if the real loopback server is running.
         peer.reload()
         for interrupt in [False, True]:
-            t.goto(local + "/physics/")
+            if not interrupt:
+                t.goto(local + "/physics/")
             if interrupt:
                 t.evaluate("""()=>{
                   const observer=new MutationObserver(()=>{
@@ -264,10 +344,15 @@ def run(p, online=False):
                 )
                 tap("api")
                 expect(t.locator("#packets")).to_contain_text("tab.hidden")
+                assert float(t.inner_text("#totalCost")[1:]) > float(
+                    t.inner_text("#callCost")[1:]
+                )
+                expect(t.locator("#billNote")).to_contain_text("unconfirmed")
                 tap("close")
             else:
                 expect(t.locator("#stream")).to_contain_text("frames sent")
                 guide_me()
+                extend_session(True)
                 tap("end")
                 expect(t.locator("#partner")).to_contain_text("15 s")
                 peer.reload()

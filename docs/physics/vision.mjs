@@ -4,10 +4,10 @@ import {
   remembered,
   remember,
 } from "../shared/gateway.js";
+import { labLimits as rates, cost, increment, maxDuration } from "./timing.mjs";
+import { extendCall } from "./extend.mjs";
 const $ = (id) => document.getElementById(id);
 const runner = document.documentElement.dataset.runner;
-const rates = [60, 180, 300],
-  cost = (s) => "$" + ((s * 0.07) / 60).toFixed(3).replace(/0$/, "");
 const probe =
   "Look at the latest simulation frame now. Which side of the cyan pivot is the orange ball on? If released from rest, which way should the cart accelerate first, and why? Two short sentences.";
 const html = (s) =>
@@ -39,13 +39,153 @@ export function partner({ modal, toast, pose, icon, mode, blind, sheet }) {
     wait,
     events = [],
     stats,
-    elapsed = 0,
     seconds,
     spoken = "",
     initial = false,
     launch = 0,
     failed = "";
+  let extending,
+    returnTimer,
+    warned = false;
+  let totalSeconds = 0,
+    latestUsage = null,
+    uncertain = false;
+  const dollars = (s) => "$" + ((s * 0.07) / 60).toFixed(3);
+  function showBill(current, final) {
+    const now = performance.now();
+    const estimate = latestUsage
+      ? latestUsage.seconds + (now - latestUsage.at) / 1000
+      : (now - current.started) / 1000;
+    const used =
+      final?.state === "confirmed"
+        ? final.seconds
+        : Math.min(seconds, Math.max(15, estimate));
+    $("billTitle").textContent = final ? "Last call · est." : "Call estimate";
+    $("callCost").textContent = dollars(used);
+    $("liveDollars").textContent = dollars(used) + " est.";
+    $("totalCost").textContent = dollars(totalSeconds + used);
+    $("spend").max = seconds;
+    $("spend").value = used;
+    if (final) {
+      totalSeconds += used;
+      uncertain ||= final.state !== "confirmed";
+    }
+    $("billNote").textContent =
+      (final
+        ? final.state === "confirmed"
+          ? used + " s reported"
+          : "Usage unconfirmed"
+        : cost(seconds) + " approved limit · $0.07/min") +
+      (uncertain ? " · Visit includes unconfirmed time" : "");
+  }
+  const bar = $("sending"),
+    extension = $("addTime");
+  function resetWarning() {
+    warned = false;
+    bar.classList.remove("urgent");
+    $("timeWarning").textContent = "";
+  }
+  function clearExtension() {
+    clearTimeout(returnTimer);
+    extending?.abort();
+    extending = null;
+    extension.close();
+    resetWarning();
+  }
+  function clock(current) {
+    const left = Math.max(
+      0,
+      Math.ceil((current.deadline - performance.now()) / 1000),
+    );
+    const time =
+      Math.floor(left / 60) + ":" + String(left % 60).padStart(2, "0");
+    label.textContent = "On air · " + time;
+    $("sendingLabel").textContent =
+      left <= 30 ? "Time left · " + time : "Sharing rig · " + label.textContent;
+    if (left <= 30 && !warned) {
+      warned = true;
+      bar.classList.add("urgent");
+      $("timeWarning").textContent = "30-second warning";
+      trace("limit.warning", "in", left);
+    }
+    $("extend").disabled = !!extending || current.closed || left === 0;
+    const text = extending ? "Approving…" : "Extend session";
+    if ($("extend").textContent !== text) $("extend").textContent = text;
+  }
+  function requestTime() {
+    if (!v?.ready || v.closed || extending) return;
+    if (!v.ticket)
+      return toast("Update your gateway to enable extensions for new calls.");
+    if (seconds + increment > maxDuration)
+      return toast("This call has reached its maximum duration.");
+    if (v.local) {
+      $("extensionPrice").textContent =
+        "Add " +
+        increment / 60 +
+        " minutes for an estimated " +
+        cost(increment) +
+        " more. New limit " +
+        (seconds + increment) / 60 +
+        " minutes (" +
+        cost(seconds + increment) +
+        " total estimate).";
+      extension.showModal();
+    } else approveTime();
+  }
+  async function approveTime() {
+    if (!v?.ready || v.closed || extending || (v.local && !extension.open))
+      return;
+    extension.close();
+    const current = v,
+      pending = (extending = new AbortController());
+    clock(current);
+    trace("extension.requested", "out", seconds + increment);
+    const timeout = setTimeout(
+      () => pending.abort(),
+      current.local ? 10000 : 60000,
+    );
+    try {
+      const ok = await extendCall(current, seconds, pending.signal);
+      if (v !== current || current.closed) return;
+      if (ok) {
+        seconds += increment;
+        resetWarning();
+        showBill(current);
+        trace("extension.approved", "in", seconds);
+        toast("Added 5 minutes. Same call · " + seconds / 60 + " min total.");
+      } else {
+        trace("extension.cancelled", "in");
+        toast("Extension cancelled. Timer unchanged.");
+      }
+    } catch (error) {
+      if (v === current && !current.closed) {
+        trace("extension.unconfirmed", "in");
+        toast(
+          error.name === "AbortError" || error.name === "TypeError"
+            ? "Extra time unconfirmed. Original timer still running."
+            : error.message,
+        );
+      }
+    } finally {
+      clearTimeout(timeout);
+      if (extending === pending) {
+        extending = null;
+        if (v === current && !current.closed) {
+          clock(current);
+          if (document.hidden)
+            returnTimer = setTimeout(() => {
+              if (v === current && document.hidden)
+                end("Call ended while the lab was hidden.");
+            }, 5000);
+        }
+      }
+    }
+  }
   function trace(type, direction, n) {
+    if (type === "session.usage.updated" && v && Number.isFinite(n) && n >= 0) {
+      latestUsage = { seconds: n, at: performance.now() };
+      showBill(v);
+    }
     events.push(
       ((performance.now() - launch) / 1000).toFixed(1) +
         "s " +
@@ -127,7 +267,7 @@ export function partner({ modal, toast, pose, icon, mode, blind, sheet }) {
               " estimated</option>",
           )
           .join("") +
-        '</select></label><p>Up to $0.07/min with video. Muting or pausing keeps the meter running. Setup can cost 15 seconds. Leaving the active tab ends the call.</p><p id="error" role="alert"></p>' +
+        '</select></label><p>The timer includes setup. You’ll see a warning with 30 seconds left. Extend in 5-minute steps ($0.35 each) during the call.</p><p>Up to $0.07/min with video. Muting or pausing keeps the meter running. Setup can cost 15 seconds. Keep the lab visible.</p><p id="error" role="alert"></p>' +
         btn("prepare", "Prepare microphone", "primary"),
     );
   }
@@ -147,7 +287,7 @@ export function partner({ modal, toast, pose, icon, mode, blind, sheet }) {
     events = [];
     stats = null;
     muted = false;
-    elapsed = 0;
+    latestUsage = null;
     initial = false;
     failed = "";
     spoken = "";
@@ -170,6 +310,7 @@ export function partner({ modal, toast, pose, icon, mode, blind, sheet }) {
     v.start(level, 0);
   }
   function finish(text) {
+    clearExtension();
     $("sending").hidden = true;
     clearInterval(timer);
     clearTimeout(wait);
@@ -203,6 +344,7 @@ export function partner({ modal, toast, pose, icon, mode, blind, sheet }) {
     }
     clearTimeout(wait);
     clearInterval(timer);
+    clearExtension();
     label.textContent = "Closing";
     current.close();
   }
@@ -216,12 +358,8 @@ export function partner({ modal, toast, pose, icon, mode, blind, sheet }) {
   }
   async function statsTick(current) {
     if (v !== current || current.closed) return;
-    elapsed = Math.min(
-      seconds,
-      Math.max(0, (performance.now() - current.started) / 1000),
-    );
-    label.textContent = "On air · " + Math.ceil(seconds - elapsed) + " s";
-    $("sendingLabel").textContent = "Sharing rig · " + label.textContent;
+    showBill(current);
+    clock(current);
     try {
       const data = await current.videoSender.getStats();
       if (v !== current || current.closed) return;
@@ -234,11 +372,9 @@ export function partner({ modal, toast, pose, icon, mode, blind, sheet }) {
       });
       const guide = panel.querySelector('[data-go="guideMe"]');
       if (guide) guide.disabled = !stats?.frames;
-      $("stream").textContent =
-        (stats?.frames ? stats.frames + " frames sent" : "Starting video") +
-        " · " +
-        cost(Math.max(15, elapsed)) +
-        " est.";
+      $("stream").textContent = stats?.frames
+        ? stats.frames + " frames sent"
+        : "Starting video";
       updateInspector();
       if (stats?.frames && !initial) {
         initial = true;
@@ -283,6 +419,7 @@ export function partner({ modal, toast, pose, icon, mode, blind, sheet }) {
         break;
       case "approved":
         trace("gateway.answer", "in");
+        showBill(current);
         label.textContent = "Connecting";
         $("msg").textContent = "Connecting to OpenAI… Keep this tab visible.";
         break;
@@ -299,7 +436,7 @@ export function partner({ modal, toast, pose, icon, mode, blind, sheet }) {
           "</div>" +
           btn("api", "Inspect API & frames", "link");
         panel.querySelector('[data-go="guideMe"]').disabled = true;
-        panel.scrollIntoView({ block: "nearest" });
+        document.querySelector(".scope").scrollIntoView({ block: "start" });
         timer = setInterval(() => statsTick(current), 500);
         statsTick(current);
         alarm = setTimeout(() => {
@@ -329,8 +466,10 @@ export function partner({ modal, toast, pose, icon, mode, blind, sheet }) {
         end();
         break;
       case "end":
+        showBill(current, e);
         finish(
           (failed ||
+            (current.limitReached ? "Time limit reached." : "") ||
             (!current.ready
               ? "The call ended before GPT-Live was ready."
               : "Call ended.")) +
@@ -364,6 +503,15 @@ export function partner({ modal, toast, pose, icon, mode, blind, sheet }) {
         break;
       case "end":
         end();
+        break;
+      case "extend":
+        requestTime();
+        break;
+      case "confirmTime":
+        approveTime();
+        break;
+      case "cancelTime":
+        extension.close();
         break;
       case "guideMe":
         clearTimeout(wait);
@@ -425,6 +573,12 @@ export function partner({ modal, toast, pose, icon, mode, blind, sheet }) {
   document.addEventListener("visibilitychange", () => {
     if (document.hidden) {
       $("recording")?.pause();
+      if (extending && v && !v.local && !v.closed) {
+        // A Worker approval may open in a new tab on mobile.
+        v.mute(true);
+        if (v.videoTrack) v.videoTrack.enabled = false;
+        return;
+      }
       if (v && !v.preparing && !v.closed) {
         trace("tab.hidden", "out");
         end(
@@ -433,7 +587,11 @@ export function partner({ modal, toast, pose, icon, mode, blind, sheet }) {
             : "The lab tab was hidden during connection. Keep it visible until you hear GPT-Live. Setup may have been billed.",
         );
       }
-    } else if (v?.ready && !v.closed) v.mute(muted);
+    } else if (v?.ready && !v.closed) {
+      clearTimeout(returnTimer);
+      if (v.videoTrack) v.videoTrack.enabled = true;
+      v.mute(muted);
+    }
   });
   idle();
   function analyze() {

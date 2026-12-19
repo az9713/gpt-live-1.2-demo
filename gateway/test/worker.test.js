@@ -156,6 +156,82 @@ test("reserve before I/O, strip injected fields, one call at a time, alarm close
   assert.equal(storage.value.call, undefined);
   assert.equal(storage.value.used, 120);
 });
+test("owner-only lab extensions preserve a single call, rearm the cutoff and reserve only new time", async (t) => {
+  const { env, storage, send, meter } = setup();
+  const start = t.mock.method(globalThis, "fetch", async () => answer());
+  const video =
+    sdp +
+    "m=video 9 UDP/TLS/RTP/SAVPF 103\r\na=sendonly\r\na=rtpmap:103 H264/90000\r\n";
+  const response = await send({
+    ...input,
+    project: "physics",
+    seconds: 60,
+    sdp: video,
+  });
+  assert.equal(response.status, 200);
+  const { ticket } = await response.json();
+  assert.ok(ticket);
+  assert.ok(!ticket.includes("session-123"));
+  const first = storage.alarm;
+  const extend = (seconds, changes = {}, headers = {}, identity = ctx) =>
+    worker.fetch(
+      post({ ticket, seconds, ...changes }, headers, "/extend"),
+      env,
+      identity,
+    );
+  assert.equal((await extend(360, {}, {}, {})).status, 403);
+  assert.equal(
+    (await extend(360, {}, { Origin: "https://az9713.github.io" })).status,
+    403,
+  );
+  assert.equal((await extend(360, {}, { "X-Live-Approval": "" })).status, 403);
+  assert.equal(
+    (await extend(360, { ticket: crypto.randomUUID() })).status,
+    409,
+  );
+  assert.equal((await extend(360, { ticket: null })).status, 400);
+  assert.equal((await extend(361)).status, 409);
+  assert.equal((await extend(7300)).status, 400);
+  assert.equal(storage.alarm, first);
+  const extended = await extend(360);
+  assert.equal(extended.status, 200);
+  const result = await extended.json();
+  assert.deepEqual(Object.keys(result).sort(), ["remaining", "seconds"]);
+  assert.equal(result.seconds, 360);
+  assert.ok(result.remaining <= 360000 && result.remaining > 300000);
+  assert.equal(storage.alarm, first + 300000);
+  assert.equal(storage.value.used, 546);
+  assert.equal((await extend(360)).status, 200);
+  assert.equal(storage.value.used, 546);
+  assert.equal(storage.alarm, first + 300000);
+  const now = t.mock.method(Date, "now", () => first + 1);
+  await meter.alarm();
+  assert.equal(storage.value.call.id, "session-123");
+  assert.equal(storage.alarm, first + 300000);
+  assert.equal((await extend(660)).status, 200);
+  assert.equal(storage.value.used, 966);
+  assert.equal((await extend(360)).status, 409);
+  assert.equal(storage.alarm, first + 600000);
+  storage.value.used = 5800;
+  assert.equal((await extend(960)).status, 429);
+  assert.equal(storage.value.used, 5800);
+  assert.equal(storage.alarm, first + 600000);
+  now.mock.mockImplementation(() => first + 600001);
+  assert.equal((await extend(960)).status, 409);
+  assert.equal(start.mock.callCount(), 1);
+});
+test("other projects cannot extend a call", async (t) => {
+  const { env, send, storage } = setup();
+  t.mock.method(globalThis, "fetch", async () => answer());
+  await send();
+  const res = await worker.fetch(
+    post({ ticket: crypto.randomUUID(), seconds: 390 }, {}, "/extend"),
+    env,
+    ctx,
+  );
+  assert.equal(res.status, 409);
+  assert.equal(storage.value.used, 120);
+});
 test("reject excess spending, sanitize errors and retain uncertain calls", async (t) => {
   const { send, storage } = setup();
   storage.value = { day: Math.floor(Date.now() / 86400000), used: 5900 };

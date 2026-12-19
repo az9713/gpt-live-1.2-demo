@@ -105,6 +105,8 @@ const assets = new Set(
         "/physics/rig.mjs",
         "/physics/physics.mjs",
         "/physics/vision.mjs",
+        "/physics/timing.mjs",
+        "/physics/extend.mjs",
         "/physics/example.mp3",
         "/shared/gateway.js",
       ]
@@ -178,7 +180,10 @@ const server = http.createServer(async (req, res) => {
     if (
       !key ||
       req.method !== "POST" ||
-      !["/start", "/stop"].includes(path) ||
+      !(
+        ["/start", "/stop"].includes(path) ||
+        (physics && path === "/extend")
+      ) ||
       req.headers.origin !== origin ||
       req.headers["x-live-approval"] !== "1" ||
       req.headers["content-type"] !== "application/json"

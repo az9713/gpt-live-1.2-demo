@@ -87,7 +87,7 @@ const sdp =
   "m=video 9 UDP/TLS/RTP/SAVPF 103\r\na=sendonly\r\na=rtpmap:103 H264/90000\r\n";
 const offer = { project: "physics", level: 0, coach: 0, seconds: 60, sdp };
 test("Only the lab accepts send-only H.264. Server owns the model and prompt", () => {
-  for (const [level, seconds] of [60, 180, 300].entries())
+  for (const [level, seconds] of [60, 180, 300, 600, 900, 1800].entries())
     assert.ok(validateOffer({ ...offer, level, seconds }));
   for (const change of [
     { sdp: audio },

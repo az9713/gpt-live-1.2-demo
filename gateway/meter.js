@@ -1,4 +1,5 @@
 import { sessionBody, validateOffer } from "./projects.js";
+import { extensionRequest, increment } from "../docs/physics/timing.mjs";
 
 const live = "https://api.openai.com/v1/live/sessions";
 const DAY = 86400000;
@@ -59,6 +60,11 @@ export class PersonalMeter {
             503,
           );
     }
+    if (new URL(req.url).pathname === "/extend") {
+      const request = extensionRequest(await req.json());
+      if (!request) return json("Invalid extension.", 400);
+      return this.extend(request);
+    }
     const offer = validateOffer(await req.json());
     if (!offer) return json("Unsupported round or media offer.", 400);
     const state = (await this.db.get("meter")) || {};
@@ -80,6 +86,10 @@ export class PersonalMeter {
         429,
       );
     const call = { deadline: now + offer.seconds * 1000 };
+    if (offer.project === "physics") {
+      call.ticket = crypto.randomUUID();
+      call.seconds = offer.seconds;
+    }
     const entry = { day, used: used + reserve, call };
     await this.db.put("meter", entry);
     await this.db.setAlarm(call.deadline);
@@ -115,6 +125,7 @@ export class PersonalMeter {
       return Response.json({
         sdp,
         remaining: Math.max(0, call.deadline - Date.now()),
+        ...(call.ticket ? { ticket: call.ticket } : {}),
       });
     } catch {
       return json(
@@ -123,13 +134,49 @@ export class PersonalMeter {
       );
     }
   }
+  async extend({ ticket, seconds }) {
+    // Only lab calls have tickets. An absolute target makes retries idempotent.
+    const state = await this.db.get("meter");
+    const call = state?.call,
+      now = Date.now();
+    if (
+      !call?.id ||
+      call.stopping ||
+      call.ticket !== ticket ||
+      now >= call.deadline
+    )
+      return json("This call is no longer available to extend.", 409);
+    if (seconds !== call.seconds) {
+      if (seconds !== call.seconds + increment)
+        return json("Invalid time increment.", 409);
+      const day = Math.floor(now / DAY);
+      const used =
+        (state.day === day ? state.used : 0) + Math.ceil((increment * 7) / 5);
+      if (used > DAILY)
+        return json("Daily allowance reached. Original cutoff remains.", 429);
+      call.seconds = seconds;
+      call.deadline += increment * 1000;
+      await this.db.put("meter", { day, used, call });
+    }
+    // A stale alarm re-reads the latest stored deadline before closing.
+    await this.db.setAlarm(call.deadline);
+    return Response.json({
+      seconds,
+      remaining: Math.max(0, call.deadline - Date.now()),
+    });
+  }
   closeSession(id) {
     return stopRemote(id, this.env.OPENAI_API_KEY);
   }
   async stop() {
-    const { call } = (await this.db.get("meter")) || {};
+    const state = await this.db.get("meter");
+    const call = state?.call;
     if (!call) return true;
     if (!call.id && Date.now() < call.deadline) return false;
+    if (call.ticket && !call.stopping) {
+      call.stopping = true;
+      await this.db.put("meter", state);
+    }
     if (call.id && !(await this.closeSession(call.id))) return false;
     const current = await this.db.get("meter");
     if (

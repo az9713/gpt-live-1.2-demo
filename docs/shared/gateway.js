@@ -232,7 +232,16 @@ export class GatewayLive {
     return this.acceptAnswer(e.data);
   }
 
-  async acceptAnswer({ sdp, remaining }) {
+  setCutoff(remaining) {
+    clearTimeout(this.cutoff);
+    this.deadline = performance.now() + remaining;
+    this.cutoff = setTimeout(() => {
+      this.limitReached = true;
+      this.close();
+    }, remaining);
+  }
+
+  async acceptAnswer({ sdp, remaining, ticket }) {
     this.detach();
     this.preparing = false;
     if (
@@ -243,10 +252,8 @@ export class GatewayLive {
       return this.fail("Session expired. Check usage.");
     this.started =
       performance.now() - Math.max(0, this.options.seconds * 1000 - remaining);
-    this.cutoff = setTimeout(
-      () => this.close(),
-      Math.min(remaining, this.options.seconds * 1000),
-    );
+    if (this.options.project === "physics") this.ticket = ticket;
+    this.setCutoff(Math.min(remaining, this.options.seconds * 1000));
     this.timeout = setTimeout(
       () => this.fail("No live connection. Check your network and API usage."),
       20000,

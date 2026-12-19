@@ -67,8 +67,11 @@
               </div>
             </div>
             <div class="sending" id="sending" hidden>
-              <span id="sendingLabel">Sharing rig</span
-              ><button data-go="end" class="stop">End call</button>
+              <span id="sendingLabel">Sharing rig</span>
+              <span id="liveDollars"></span>
+              <span role="alert" id="timeWarning"></span>
+              <button data-go="extend" id="extend">Extend session</button>
+              <button data-go="end" class="stop">End call</button>
             </div>
             <canvas
               id="rig"
@@ -164,6 +167,23 @@
               <h2 data-icon="wave">GPT-Live 1.2</h2>
               <span class="tag" id="visionState">Vision</span>
             </div>
+            <div id="bill" aria-label="Estimated API cost">
+              <div class="row">
+                <span id="billTitle">Call estimate</span
+                ><span>This visit · est.</span>
+              </div>
+              <div class="row">
+                <strong id="callCost">$0.000</strong
+                ><strong id="totalCost">$0.000</strong>
+              </div>
+              <progress
+                id="spend"
+                max="60"
+                value="0"
+                aria-label="Estimated call cost relative to approved limit"
+              ></progress>
+              <div id="billNote">Free until you approve a call</div>
+            </div>
             <div id="partner"></div>
           </section>
         </div>
@@ -184,6 +204,15 @@
         <button data-go="close" data-icon="x" aria-label="Close"></button>
       </div>
       <div id="body"></div>
+    </dialog>
+    <dialog id="addTime" aria-labelledby="extensionTitle">
+      <h2 id="extensionTitle">Extend session</h2>
+      <p id="extensionPrice"></p>
+      <p>The current conversation and experiment will continue.</p>
+      <div class="tools">
+        <button data-go="confirmTime" class="primary">Approve extension</button>
+        <button data-go="cancelTime">Cancel</button>
+      </div>
     </dialog>
     <div id="toast" role="status"></div>
   </body>

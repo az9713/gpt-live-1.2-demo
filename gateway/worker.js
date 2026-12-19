@@ -1,4 +1,10 @@
 import { projects, validateOffer } from "./projects.js";
+import {
+  extensionRequest,
+  increment,
+  maxDuration,
+  cost,
+} from "../docs/physics/timing.mjs";
 export { PersonalMeter } from "./meter.js";
 
 const SITE = "https://az9713.github.io";
@@ -30,7 +36,10 @@ export default {
         return error("Add the OpenAI secret in your Worker settings.", 503);
       const url = new URL(req.url);
       if (req.method === "GET" && url.pathname === "/") return approvalPage();
-      if (req.method !== "POST" || !["/start", "/stop"].includes(url.pathname))
+      if (
+        req.method !== "POST" ||
+        !["/start", "/stop", "/extend"].includes(url.pathname)
+      )
         return error("Unknown request.", 404);
       if (
         req.headers.get("Origin") !== url.origin ||
@@ -44,6 +53,10 @@ export default {
       if (url.pathname === "/start") {
         data = validateOffer(await req.json().catch(() => null));
         if (!data) return error("Invalid audio offer.", 400);
+      }
+      if (url.pathname === "/extend") {
+        data = extensionRequest(await req.json().catch(() => null));
+        if (!data) return error("Invalid extension.", 400);
       }
       const stub = env.METER.get(env.METER.idFromName("personal"));
       const result = await stub.fetch("https://meter.internal" + url.pathname, {
@@ -99,11 +112,26 @@ hr{margin:25px 0;border:0;border-top:1px solid #33545d}#status{color:#ffce92}str
 const site = ${JSON.stringify(site)}, apps = ${JSON.stringify(labels)};
 const el = id => document.getElementById(id);
 const parentTab = window.opener;
-let offer, busy = false;
+let offer, busy = false, extending = false;
 function send(payload) { parentTab?.postMessage({channel:"personal-live-v1",...payload},site); }
 window.addEventListener("message", e => {
   if (e.origin !== site || e.source !== parentTab || !parentTab || offer ||
-      e.data?.channel !== "personal-live-v1" || e.data.type !== "offer") return;
+      e.data?.channel !== "personal-live-v1") return;
+  if (e.data.type==="extend") {
+    const {ticket,seconds}=e.data.request||{};
+    if(typeof ticket!=="string" || !/^[0-9a-f-]{36}$/.test(ticket) ||
+       !Number.isInteger(seconds) || seconds<${increment + 60} || seconds>${maxDuration})return;
+    offer={ticket,seconds};
+    extending=true;
+    el("title").textContent="Extend Phase Lab";
+    el("details").textContent="Add ${increment / 60} minutes for an estimated ${cost(increment)} more. New total limit "+(seconds/60)+" minutes.";
+    el("media").textContent="Your existing microphone and simulation video call will continue. Return to the lab after approval.";
+    el("approve").textContent="Approve extension · ${cost(increment)}";
+    el("round").hidden=false;
+    el("stop").hidden=true;
+    return;
+  }
+  if (e.data.type!=="offer") return;
   const input = e.data.offer;
   const p = input && Object.hasOwn(apps,input.project) && apps[input.project];
   if (!p || !Number.isInteger(input.level) || !Number.isInteger(input.coach) ||
@@ -127,16 +155,22 @@ async function action(start) {
   if (!start && !confirm("End the previous GPT-Live session?")) return;
   busy = true;
   for (const b of document.querySelectorAll("button")) b.disabled = true;
-  el("status").textContent = start ? "Connecting to OpenAI…" : "Checking the previous call…";
+  el("status").textContent = start ? (extending?"Updating cutoff…":"Connecting to OpenAI…") : "Checking the previous call…";
   try {
-    const r = await fetch(start ? "/start" : "/stop", {
+    const r = await fetch(start ? (extending?"/extend":"/start") : "/stop", {
       method:"POST", redirect:"error", headers:{"Content-Type":"application/json","X-Live-Approval":"1"},
       body:JSON.stringify(start ? offer : {})
     });
     const data = await r.json();
     if (start && r.ok) {
-      send({type:"answer", sdp:data.sdp, remaining:data.remaining});
+      if(extending) send({type:"extended",seconds:data.seconds,remaining:data.remaining});
+      else send({type:"answer", sdp:data.sdp, remaining:data.remaining,ticket:data.ticket});
       el("status").textContent = "Return to the app.";
+      window.close();
+      return;
+    }
+    if (extending) {
+      send({type:"rejected",status:r.status});
       window.close();
       return;
     }

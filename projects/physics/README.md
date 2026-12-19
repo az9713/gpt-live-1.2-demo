@@ -47,12 +47,28 @@ In a live test at 120 ms, the model recognized a growing lean ending to the left
 ## What GPT-Live receives
 
 1. [The WebRTC adapter](../../docs/shared/gateway.js) requests microphone audio with `video: false`. The muted microphone and a send-only video transceiver appear in the offer. The browser selects H.264. No webcam or display capture permission is requested.
-2. GitHub Pages uses a separate Worker window to confirm the project, media and estimated charge. The local lab asks for approval in the same tab. The [gateway registry](../../gateway/projects.js) checks the offered media and duration. The server creates a `gpt-live-1.2` session with `store: false`, the lab instructions and the SDP offer at `POST /v1/live/sessions`. Only the answer SDP and remaining time return from a successful start. The API key stays on the server.
+2. GitHub Pages uses a separate Worker window to confirm the project, media and estimated charge. The local lab asks for approval in the same tab. The [gateway registry](../../gateway/projects.js) checks the offered media and duration. The server creates a `gpt-live-1.2` session with `store: false`, the lab instructions and the SDP offer at `POST /v1/live/sessions`. A successful lab start returns the SDP answer, remaining time and an opaque ticket for approving extensions on this call. The API key stays on the server.
 3. After approval and the remote answer, the browser uses `rig.captureStream(15)` and attaches that video track. Only the 1200 × 650 apparatus canvas is shared. Normal mode includes visible angle and time labels. Blind mode hides those labels. The plots, controls, raw solver state and page contents stay outside the video. Your voice can of course reveal details.
 4. [The partner module](../../docs/physics/vision.mjs) waits for `session.started` and outbound frames. It uses `session.instructions.append` to ask visual questions, plays incoming speech and renders `session.output_transcript.delta` captions. **API inspector** shows event names and browser video statistics. Encoded frames measure the sender’s work. They cannot tell you which frames informed an answer. GPT-Live samples video and can miss fast motion. A 16 Hz drive is already too fast to resolve at 15 fps in real time. Use the solver’s data for measurements.
 5. **End call** stops local tracks and sends `session.close`. The interface reports usage from `session.closed` when available. The gateway also schedules an independent cutoff. Keep the active tab open. Pausing the simulation or muting leaves the session running. The app does not save live recordings. Review [OpenAI data controls](https://developers.openai.com/api/docs/guides/your-data) for service retention.
 
-At the [published rates](https://developers.openai.com/api/docs/pricing), budget $0.07, $0.21 or $0.35 for 1, 3 or 5 minutes with video. [WebRTC setup](https://developers.openai.com/api/docs/guides/voice-webrtc) can cost 15 seconds even if the connection fails. This initial time is credited toward the call. Estimates assume continuous video. Check [actual usage](https://platform.openai.com/usage) for billing. Existing personal Workers require the [video update](../../gateway/README.md#use-the-physics-lab).
+## Time, extensions and the cost meter
+
+Choose a starting time when connecting. The one-minute default keeps a first trial short. At the [published video rate](https://developers.openai.com/api/docs/models/gpt-live-1.2), these are the estimates for using each full interval.
+
+| Minutes | 1 | 3 | 5 | 10 | 15 | 30 |
+|---|---|---|---|---|---|---|
+| Estimated USD | $0.07 | $0.21 | $0.35 | $0.70 | $1.05 | $2.10 |
+
+The countdown includes setup. A visual **30-second warning** appears near the bottom of the page before cutoff. Select **Extend session** at any point during the call. Approve another five minutes (estimated $0.35) in the local lab dialog or the Worker approval window. Wait for the countdown to increase. You can repeat this within the daily allowance and the lab’s two-hour maximum. Without approval, the current timer keeps running. An expired connection cannot be extended.
+
+The browser and gateway move the existing cutoff together. The extension keeps the same OpenAI session, media tracks and WebRTC data channel. It sends no transcript and makes no second session request. During the Worker approval, a hidden lab tab temporarily disables its outgoing audio and video. Return immediately after approval. Otherwise the app ends the call after a short grace period. Keep the lab visible at other times.
+
+**Call estimate** shows running cost in USD. The progress bar compares that estimate with the approved duration. **This visit** adds the current call to earlier calls since you loaded this page. Reloading clears the display. It does not change the gateway allowance. Free experiments and recorded playback add nothing.
+
+The meter uses $0.07/min assuming continuous video, interpolates between cumulative usage updates and replaces its estimate when the final duration arrives. [WebRTC setup](https://developers.openai.com/api/docs/guides/voice-webrtc) can cost 15 seconds, credited toward the call. The estimate starts with that minimum. Rounding, setup, interrupted connections and actual video duration may change the bill. Failed starts before the lab receives a reply may be missing. Check [OpenAI usage](https://platform.openai.com/usage) for account charges. See [how OpenAI reports usage](https://developers.openai.com/api/docs/guides/voice-latency-cost).
+
+**Existing Worker owners** should [redeploy the latest gateway](../../gateway/README.md#use-the-physics-lab) before choosing a longer duration or extending a call.
 
 ## Mechanics and numerical method
 
@@ -117,4 +133,4 @@ python -m playwright install chromium
 python projects/physics/test_browser.py
 ```
 
-The Node tests exercise symmetry, momentum balance, step halving, trial outcomes, media validation and the video reservation. The Chromium test uses a synthetic microphone, an intercepted approval route and a second WebRTC peer that decodes canvas video. The **Guide me** test checks the outgoing instruction and a matching caption, then verifies playback and incoming audio energy from a synthetic tone. Add `--published` to load the public Pages build while keeping the simulated gateway. These tests never submit a paid request.
+The Node tests exercise symmetry, momentum balance, step halving, trial outcomes, media validation and the video reservation. The Chromium test uses a synthetic microphone, an intercepted approval route and a second WebRTC peer that decodes canvas video. Both approval paths exercise cancellation, extension, the warning and retained media. The **Guide me** test checks the outgoing instruction and a matching caption, then verifies playback and incoming audio energy from a synthetic tone. Add `--published` to load the public Pages build while keeping the simulated gateway. These tests never submit a paid request.
